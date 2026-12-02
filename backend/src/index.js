@@ -17,6 +17,7 @@ import projectRoutes from "./routes/project.routes.js";
 import taskRoutes from "./routes/task.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import roleRequestRoutes from "./routes/roleRequest.routes.js";
+import invitationRoutes from "./routes/invitation.routes.js";
 
 // Initialize express app
 const app = express();
@@ -35,6 +36,7 @@ app.use("/uploads", express.static(path.resolve(process.cwd(), config.uploadPath
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api", roleRequestRoutes);
+app.use("/api", invitationRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api", taskRoutes);

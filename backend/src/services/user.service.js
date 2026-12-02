@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { User } from "../models/User.js";
 import { Project } from "../models/Project.js";
 import { RoleRequest } from "../models/RoleRequest.js";
+import { ProjectInvitation } from "../models/ProjectInvitation.js";
 import { Notification } from "../models/Notification.js";
 import { NotFoundError, BadRequestError, ForbiddenError, ConflictError } from "../utils/AppError.js";
 
@@ -141,6 +142,22 @@ export const setUserStatus = async (id, status) => {
       await Notification.updateMany(
         { "metadata.requestId": { $in: requestIds }, type: "ROLE_REQUEST_RECEIVED" },
         { $set: { isRead: true, "metadata.requestStatus": "CANCELLED" } }
+      );
+    }
+
+    const pendingInvitations = await ProjectInvitation.find({
+      invitedUserId: id,
+      status: "PENDING"
+    });
+    if (pendingInvitations.length > 0) {
+      const invIds = pendingInvitations.map((i) => i._id);
+      await ProjectInvitation.updateMany(
+        { _id: { $in: invIds } },
+        { $set: { status: "CANCELLED", respondedAt: new Date() } }
+      );
+      await Notification.updateMany(
+        { "metadata.invitationId": { $in: invIds }, type: "PROJECT_INVITATION_RECEIVED" },
+        { $set: { isRead: true, "metadata.invitationStatus": "CANCELLED" } }
       );
     }
   }

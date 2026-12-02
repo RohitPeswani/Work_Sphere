@@ -163,3 +163,69 @@ domainEvents.on("roleRequest.cancelled", async ({ request, project, cancelledBy 
     console.error("[Notification] Failed to create role cancellation notification:", err);
   }
 });
+
+domainEvents.on("projectInvitation.created", async ({ invitation, project, inviter, invitedUser }) => {
+  try {
+    await createNotification({
+      userId: invitedUser._id,
+      type: "PROJECT_INVITATION_RECEIVED",
+      message: `${inviter.name} invited you to join "${project.name}" as ${formatRoleLabel(invitation.proposedRole)}.`,
+      metadata: {
+        invitationId: invitation._id,
+        projectId: project._id,
+        projectName: project.name,
+        projectDescription: project.description || "",
+        proposedRole: invitation.proposedRole,
+        invitedBy: inviter._id,
+        invitedByName: inviter.name,
+        invitationStatus: "PENDING",
+        expiresAt: invitation.expiresAt
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create project invitation notification:", err);
+  }
+});
+
+domainEvents.on("projectInvitation.responded", async ({ invitation, project, invitedUser, action }) => {
+  try {
+    const isAccepted = action === "ACCEPT";
+    await createNotification({
+      userId: invitation.invitedBy,
+      type: isAccepted ? "PROJECT_INVITATION_ACCEPTED" : "PROJECT_INVITATION_REJECTED",
+      message: `${invitedUser.name} ${isAccepted ? "accepted" : "rejected"} your invitation to join "${project.name}" as ${formatRoleLabel(invitation.proposedRole)}.`,
+      metadata: {
+        invitationId: invitation._id,
+        projectId: project._id,
+        projectName: project.name,
+        proposedRole: invitation.proposedRole,
+        invitedUserId: invitedUser._id,
+        invitedUserName: invitedUser.name,
+        invitationStatus: invitation.status
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create invitation response notification:", err);
+  }
+});
+
+domainEvents.on("projectInvitation.cancelled", async ({ invitation, project, cancelledBy }) => {
+  try {
+    await createNotification({
+      userId: invitation.invitedUserId,
+      type: "PROJECT_INVITATION_CANCELLED",
+      message: `${cancelledBy.name} cancelled your invitation to join "${project.name}".`,
+      metadata: {
+        invitationId: invitation._id,
+        projectId: project._id,
+        projectName: project.name,
+        proposedRole: invitation.proposedRole,
+        cancelledBy: cancelledBy._id,
+        cancelledByName: cancelledBy.name,
+        invitationStatus: "CANCELLED"
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create invitation cancellation notification:", err);
+  }
+});

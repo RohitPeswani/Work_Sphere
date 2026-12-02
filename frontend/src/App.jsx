@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { Navbar } from "./components/Navbar.jsx";
 import { Sidebar } from "./components/Sidebar.jsx";
@@ -13,12 +13,14 @@ import { AdminUsersPage } from "./pages/AdminUsersPage.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 
 const AppLayout = () => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Navbar />
-      <div className="flex flex-1">
-        <Sidebar />
-        <main className="flex-1 p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-y-auto">
+      <Navbar onMenuToggle={() => setMobileMenuOpen((prev) => !prev)} />
+      <div className="flex flex-1 min-w-0">
+        <Sidebar isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-8 max-w-7xl 2xl:max-w-[1440px] mx-auto w-full overflow-y-auto">
           <Routes>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsPage />} />

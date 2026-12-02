@@ -91,10 +91,14 @@ export const ProjectDetailPage = () => {
       (task.reporterId?._id || task.reporterId)?.toString() === user?._id?.toString();
     const canReopen = isProjectAdmin || isReporter;
 
-    // Business Rule: Reopening a completed task back to To Do
-    if (task.status === "DONE" && targetStatus === "TODO") {
+    // Business Rule: Completed tasks cannot exit DONE to active statuses without authorized reopen
+    if (task.status === "DONE" && ["TODO", "IN_PROGRESS", "BLOCKED"].includes(targetStatus)) {
       if (!canReopen) {
         toast.error("Permission denied: Only the task creator or a Project Administrator can reopen this completed task.");
+        return;
+      }
+      if (targetStatus !== "TODO") {
+        toast.warning("Completed tasks must be reopened to To Do first before moving to In Progress or Blocked.");
         return;
       }
       try {
@@ -204,10 +208,10 @@ export const ProjectDetailPage = () => {
       )}
 
       {/* Project Banner */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2.5 mb-2">
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">{project.name}</h1>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">{project.name}</h1>
             <span
               className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                 project.status === "ACTIVE"
@@ -287,8 +291,8 @@ export const ProjectDetailPage = () => {
       </div>
 
       {/* Board & View Selector */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-1 bg-slate-200/60 p-1 rounded-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center space-x-1 bg-slate-200/60 p-1 rounded-xl self-start sm:self-auto">
           <button
             onClick={() => setViewMode("kanban")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition ${
@@ -324,52 +328,89 @@ export const ProjectDetailPage = () => {
         />
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-              <tr>
-                <th className="py-3 px-4">Task</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Priority</th>
-                <th className="py-3 px-4">Assignee</th>
-                <th className="py-3 px-4">Due Date</th>
-                <th className="py-3 px-4">Version</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tasks.length === 0 ? (
+          {/* Mobile Card List */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {tasks.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400">No tasks found</div>
+            ) : (
+              tasks.map((task) => (
+                <div
+                  key={task._id}
+                  onClick={() => handleTaskClick(task)}
+                  className="p-4 space-y-2 hover:bg-slate-50 cursor-pointer transition"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-sm text-slate-800">{task.title}</span>
+                    <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                      v{task.version || 0}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                      {task.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                      {task.priority}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                    <span>{task.assigneeId?.name || "Unassigned"}</span>
+                    <span>{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "No due date"}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop / Tablet Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
-                    No tasks found
-                  </td>
+                  <th className="py-3 px-4">Task</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Priority</th>
+                  <th className="py-3 px-4">Assignee</th>
+                  <th className="py-3 px-4">Due Date</th>
+                  <th className="py-3 px-4">Version</th>
                 </tr>
-              ) : (
-                tasks.map((task) => (
-                  <tr
-                    key={task._id}
-                    onClick={() => handleTaskClick(task)}
-                    className="hover:bg-slate-50 cursor-pointer transition"
-                  >
-                    <td className="py-3 px-4 font-semibold text-slate-800">{task.title}</td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                        {task.status}
-                      </span>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      No tasks found
                     </td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
-                        {task.priority}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600">{task.assigneeId?.name || "Unassigned"}</td>
-                    <td className="py-3 px-4 text-slate-500">
-                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "-"}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">v{task.version || 0}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  tasks.map((task) => (
+                    <tr
+                      key={task._id}
+                      onClick={() => handleTaskClick(task)}
+                      className="hover:bg-slate-50 cursor-pointer transition"
+                    >
+                      <td className="py-3 px-4 font-semibold text-slate-800">{task.title}</td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                          {task.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                          {task.priority}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{task.assigneeId?.name || "Unassigned"}</td>
+                      <td className="py-3 px-4 text-slate-500">
+                        {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-400">v{task.version || 0}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

@@ -133,3 +133,30 @@ export const roleRequestApi = {
     return res.data.data;
   }
 };
+
+export const invitationApi = {
+  create: async (projectId, payload) => {
+    const res = await api.post(`/projects/${projectId}/invitations`, payload);
+    return res.data.data;
+  },
+  getByProject: async (projectId) => {
+    const res = await api.get(`/projects/${projectId}/invitations`);
+    return res.data.data;
+  },
+  getMyInvitations: async () => {
+    const res = await api.get("/invitations/me");
+    return res.data.data;
+  },
+  accept: async (invitationId) => {
+    const res = await api.patch(`/invitations/${invitationId}/accept`);
+    return res.data.data;
+  },
+  reject: async (invitationId) => {
+    const res = await api.patch(`/invitations/${invitationId}/reject`);
+    return res.data.data;
+  },
+  cancel: async (invitationId) => {
+    const res = await api.patch(`/invitations/${invitationId}/cancel`);
+    return res.data.data;
+  }
+};

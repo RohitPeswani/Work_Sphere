@@ -19,6 +19,10 @@ const notificationSchema = new mongoose.Schema(
         "ROLE_REQUEST_ACCEPTED",
         "ROLE_REQUEST_REJECTED",
         "ROLE_REQUEST_CANCELLED",
+        "PROJECT_INVITATION_RECEIVED",
+        "PROJECT_INVITATION_ACCEPTED",
+        "PROJECT_INVITATION_REJECTED",
+        "PROJECT_INVITATION_CANCELLED",
         "SYSTEM"
       ],
       default: "SYSTEM"

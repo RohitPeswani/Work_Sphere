@@ -135,11 +135,11 @@ export const ProjectsPage = () => {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-6">
           {projects.map((proj) => (
             <div
               key={proj._id}
-              className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+              className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -162,7 +162,7 @@ export const ProjectsPage = () => {
                 <p className="text-xs text-slate-500 line-clamp-3 mb-4">{proj.description || "No description provided."}</p>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] text-slate-400 flex items-center space-x-1">
                   <Calendar className="w-3 h-3" />
                   <span>

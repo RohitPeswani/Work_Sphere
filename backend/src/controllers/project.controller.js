@@ -38,8 +38,16 @@ export const updateProject = async (req, res, next) => {
 
 export const addMember = async (req, res, next) => {
   try {
-    const project = await projectService.addProjectMember(req.params.projectId, req.body);
-    res.status(200).json({ status: "success", data: project });
+    const invitation = await projectService.addProjectMember(
+      req.params.projectId,
+      req.body,
+      req.user
+    );
+    res.status(201).json({
+      status: "success",
+      data: invitation,
+      message: "Project invitation sent. User will be added once they accept."
+    });
   } catch (error) {
     next(error);
   }

@@ -6,7 +6,9 @@ import { Comment } from "../models/Comment.js";
 import { Attachment } from "../models/Attachment.js";
 import { TaskHistory } from "../models/TaskHistory.js";
 import { RoleRequest } from "../models/RoleRequest.js";
+import { ProjectInvitation } from "../models/ProjectInvitation.js";
 import { Notification } from "../models/Notification.js";
+import * as invitationService from "./invitation.service.js";
 import { NotFoundError, BadRequestError, ForbiddenError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
@@ -77,44 +79,8 @@ export const updateProject = async (projectId, updateData) => {
   return project;
 };
 
-export const addProjectMember = async (projectId, { userId, email, role = "MEMBER" }) => {
-  let user;
-  if (userId) {
-    user = await User.findById(userId);
-  } else if (email) {
-    user = await User.findOne({ email: email.toLowerCase().trim() });
-  }
-
-  if (!user || user.status === "disabled") {
-    throw new NotFoundError("Valid active user required.");
-  }
-
-  const project = await Project.findById(projectId);
-  if (!project) {
-    throw new NotFoundError("Project not found.");
-  }
-
-  const existingMember = project.members.find(
-    (m) => m.userId.toString() === user._id.toString()
-  );
-
-  if (existingMember) {
-    throw new BadRequestError(
-      "User is already a member of this project. Please submit a role assignment request to change their role."
-    );
-  }
-
-  project.members.push({ userId: user._id, role, joinedAt: new Date() });
-
-  await project.save();
-
-  domainEvents.emit("project.memberAdded", {
-    projectId,
-    userId: user._id,
-    projectName: project.name
-  });
-
-  return getProjectById(projectId);
+export const addProjectMember = async (projectId, memberData, inviter) => {
+  return invitationService.createInvitation(projectId, memberData, inviter);
 };
 
 export const removeProjectMember = async (projectId, userId) => {
@@ -195,8 +161,9 @@ export const deleteProject = async (projectId, userId, userRole) => {
     await Task.deleteMany({ projectId });
   }
 
-  // 5. Clean up role requests and delete project document
+  // 5. Clean up role requests, invitations, and delete project document
   await RoleRequest.deleteMany({ projectId });
+  await ProjectInvitation.deleteMany({ projectId });
   await Project.findByIdAndDelete(projectId);
 
   return { message: "Project and all associated tasks, comments, and files deleted successfully." };

@@ -246,9 +246,15 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     }
   }
 
-  // Business Rule: Completed task cannot move directly to TODO without reopen action
-  if (task.status === "DONE" && updateData.status === "TODO" && !updateData.isReopen) {
-    throw new BadRequestError("A completed task cannot move directly to TODO without a reopen action.");
+  // Business Rule: Completed task cannot move back to active statuses (TODO, IN_PROGRESS, BLOCKED) without reopen action
+  if (
+    task.status === "DONE" &&
+    ["TODO", "IN_PROGRESS", "BLOCKED"].includes(updateData.status) &&
+    !updateData.isReopen
+  ) {
+    throw new BadRequestError(
+      "A completed task cannot move back to an active status without a reopen action."
+    );
   }
 
   // Tier-4: Only Task Reporter, Project Admin, or System Admin can reopen a completed task

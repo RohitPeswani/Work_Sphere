@@ -99,7 +99,7 @@ export const KanbanBoard = ({
             onDragOver={(e) => handleDragOver(e, col.id)}
             onDragLeave={(e) => handleDragLeave(e, col.id)}
             onDrop={(e) => handleDrop(e, col.id)}
-            className={`rounded-2xl border p-4 flex flex-col min-h-[520px] transition-all duration-200 ${
+            className={`rounded-2xl border p-3 sm:p-4 flex flex-col min-h-[200px] md:min-h-[400px] lg:min-h-[520px] transition-all duration-200 ${
               isDragOver && !isCurrentColumn
                 ? `${col.hoverBg} shadow-lg scale-[1.01]`
                 : `${col.bg} border-slate-200`

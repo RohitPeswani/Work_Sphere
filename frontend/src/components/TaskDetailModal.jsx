@@ -286,7 +286,7 @@ export const TaskDetailModal = ({
         {success && <AlertBanner type="success" message={success} onClose={() => setSuccess(null)} />}
 
         {/* Tab Buttons */}
-        <div className="flex space-x-2 border-b border-slate-200 pb-2">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 border-b border-slate-200 pb-2">
           <button
             onClick={() => setActiveTab("overview")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition ${
@@ -382,9 +382,9 @@ export const TaskDetailModal = ({
                   disabled={!isProjectMember || loading}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-500"
                 >
-                  <option value="TODO">To Do</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="BLOCKED">Blocked</option>
+                  <option value="TODO" disabled={task.status === "DONE"}>To Do</option>
+                  <option value="IN_PROGRESS" disabled={task.status === "DONE"}>In Progress</option>
+                  <option value="BLOCKED" disabled={task.status === "DONE"}>Blocked</option>
                   <option value="DONE">Done</option>
                   {(isProjectAdmin || task.status === "ARCHIVED") && (
                     <option value="ARCHIVED">Archived</option>
@@ -457,8 +457,8 @@ export const TaskDetailModal = ({
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
+            <div className="pt-4 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 {task.status === "DONE" && (
                   <button
                     type="button"
@@ -555,7 +555,7 @@ export const TaskDetailModal = ({
                 Observer Mode: Only project members can post comments.
               </div>
             ) : (
-              <form onSubmit={handleAddComment} className="flex gap-2">
+              <form onSubmit={handleAddComment} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   placeholder="Write a comment..."
@@ -565,7 +565,7 @@ export const TaskDetailModal = ({
                 />
                 <button
                   type="submit"
-                  className="px-3.5 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 flex items-center space-x-1"
+                  className="px-3.5 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 flex items-center justify-center space-x-1 shrink-0"
                 >
                   <Send className="w-3 h-3" />
                   <span>Post</span>
@@ -583,16 +583,16 @@ export const TaskDetailModal = ({
                 Observer Mode: Only project members can upload attachments.
               </div>
             ) : (
-              <form onSubmit={handleUploadAttachment} className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <form onSubmit={handleUploadAttachment} className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl">
                 <input
                   type="file"
                   onChange={(e) => setUploadFile(e.target.files[0])}
-                  className="text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                  className="w-full min-w-0 text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                 />
                 <button
                   type="submit"
                   disabled={!uploadFile}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center space-x-1"
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center space-x-1 shrink-0"
                 >
                   <UploadCloud className="w-3.5 h-3.5 mr-1" />
                   Upload

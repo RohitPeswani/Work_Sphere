@@ -94,24 +94,24 @@ export const TasksListPage = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Task Directory</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Task Directory</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Server-side search, multi-field filtering, sorting, and pagination
           </p>
         </div>
 
         {projects.length > 0 && (
-          <div className="flex items-center space-x-2">
-            <span className="text-xs font-semibold text-slate-500">Project:</span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full md:w-auto">
+            <span className="text-xs font-semibold text-slate-500 shrink-0">Project:</span>
             <select
               value={selectedProjectId}
               onChange={(e) => {
                 setSelectedProjectId(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full sm:w-auto px-3 py-2 text-sm font-semibold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {projects.map((p) => (
                 <option key={p._id} value={p._id}>
@@ -192,70 +192,114 @@ export const TasksListPage = () => {
         </select>
       </div>
 
-      {/* Tasks Table */}
+      {/* Tasks Table / Mobile Cards */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-            <tr>
-              <th className="py-3 px-4">Task Details</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4">Priority</th>
-              <th className="py-3 px-4">Assignee</th>
-              <th className="py-3 px-4">Due Date</th>
-              <th className="py-3 px-4 text-right">OCC Version</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {loading ? (
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading ? (
+            <div className="py-12 text-center text-xs text-slate-400">Loading tasks...</div>
+          ) : tasks.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400 px-4">
+              No matching tasks found. Try adjusting your query or filters.
+            </div>
+          ) : (
+            tasks.map((task) => (
+              <div
+                key={task._id}
+                onClick={() => handleTaskClick(task)}
+                className="p-4 space-y-2 hover:bg-slate-50 cursor-pointer transition"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-slate-800 text-sm">{task.title}</p>
+                  <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                    v{task.version || 0}
+                  </span>
+                </div>
+                {task.description && (
+                  <p className="text-slate-400 text-xs line-clamp-2">{task.description}</p>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                    {task.status}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                    {task.priority}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                  <span>{task.assigneeId?.name || "Unassigned"}</span>
+                  <span>{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "No due date"}</span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop / Tablet Table View */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
               <tr>
-                <td colSpan={6} className="py-12 text-center text-slate-400">
-                  Loading tasks...
-                </td>
+                <th className="py-3 px-4">Task Details</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Priority</th>
+                <th className="py-3 px-4">Assignee</th>
+                <th className="py-3 px-4">Due Date</th>
+                <th className="py-3 px-4 text-right">OCC Version</th>
               </tr>
-            ) : tasks.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="py-12 text-center text-slate-400">
-                  No matching tasks found. Try adjusting your query or filters.
-                </td>
-              </tr>
-            ) : (
-              tasks.map((task) => (
-                <tr
-                  key={task._id}
-                  onClick={() => handleTaskClick(task)}
-                  className="hover:bg-slate-50 cursor-pointer transition"
-                >
-                  <td className="py-3.5 px-4">
-                    <p className="font-semibold text-slate-800 text-sm hover:text-blue-600 transition">
-                      {task.title}
-                    </p>
-                    {task.description && (
-                      <p className="text-slate-400 text-[11px] line-clamp-1 mt-0.5">{task.description}</p>
-                    )}
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                    Loading tasks...
                   </td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                      {task.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
-                      {task.priority}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-600">{task.assigneeId?.name || "Unassigned"}</td>
-                  <td className="py-3.5 px-4 text-slate-500">
-                    {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "-"}
-                  </td>
-                  <td className="py-3.5 px-4 text-right font-mono text-slate-400">v{task.version || 0}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : tasks.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                    No matching tasks found. Try adjusting your query or filters.
+                  </td>
+                </tr>
+              ) : (
+                tasks.map((task) => (
+                  <tr
+                    key={task._id}
+                    onClick={() => handleTaskClick(task)}
+                    className="hover:bg-slate-50 cursor-pointer transition"
+                  >
+                    <td className="py-3.5 px-4">
+                      <p className="font-semibold text-slate-800 text-sm hover:text-blue-600 transition">
+                        {task.title}
+                      </p>
+                      {task.description && (
+                        <p className="text-slate-400 text-[11px] line-clamp-1 mt-0.5">{task.description}</p>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                        {task.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                        {task.priority}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-600">{task.assigneeId?.name || "Unassigned"}</td>
+                    <td className="py-3.5 px-4 text-slate-500">
+                      {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "-"}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono text-slate-400">v{task.version || 0}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {/* Pagination Bar */}
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div>
             Showing <span className="font-bold">{tasks.length}</span> of{" "}
             <span className="font-bold">{pagination.total}</span> tasks (Page {pagination.currentPage} of{" "}

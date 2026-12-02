@@ -12,12 +12,14 @@ import {
   CheckCheck,
   Check,
   X,
-  Shield
+  Shield,
+  Menu,
+  Trash2
 } from "lucide-react";
 
-export const Navbar = () => {
+export const Navbar = ({ onMenuToggle }) => {
   const { user, logout } = useAuth();
-  const { notifications, unreadCount, markAsRead, markAllAsRead, respondToRoleRequest } = useNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, respondToRoleRequest, respondToInvitation } = useNotifications();
   const toast = useToast();
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [processingReqId, setProcessingReqId] = useState(null);
@@ -60,6 +62,23 @@ export const Navbar = () => {
     }
   };
 
+  const handleInvitationResponse = async (e, invitationId, action) => {
+    e.stopPropagation();
+    setProcessingReqId(invitationId);
+    try {
+      await respondToInvitation(invitationId, action);
+      toast.success(
+        action === "ACCEPT"
+          ? "Project invitation accepted! You have been added to the project."
+          : "Project invitation rejected."
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message);
+    } finally {
+      setProcessingReqId(null);
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate("/login");
@@ -78,22 +97,31 @@ export const Navbar = () => {
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <Link to="/" className="flex items-center space-x-2">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm font-bold text-lg">
+      <div className="max-w-7xl 2xl:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
+          <button
+            type="button"
+            onClick={onMenuToggle}
+            className="p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg lg:hidden transition"
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <Link to="/" className="flex items-center space-x-2 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm font-bold text-base sm:text-lg shrink-0">
               WS
             </div>
-            <span className="font-bold text-xl tracking-tight text-slate-800">
+            <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-800 truncate">
               WorkSphere
             </span>
           </Link>
-          <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-500 rounded border border-slate-200">
+          <span className="hidden md:inline-block text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-500 rounded border border-slate-200 shrink-0">
             MERN v1.0
           </span>
         </div>
 
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
           {/* Notifications Dropdown */}
           <div className="relative">
             <button
@@ -110,17 +138,35 @@ export const Navbar = () => {
             </button>
 
             {showNotifMenu && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in">
-                <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
+              <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in">
+                <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
                   <h4 className="font-semibold text-sm text-slate-800">Notifications</h4>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={markAllAsRead}
-                      className="text-xs text-blue-600 hover:underline flex items-center space-x-1"
-                    >
-                      <CheckCheck className="w-3.5 h-3.5 mr-1" /> Mark all read
-                    </button>
-                  )}
+                  <div className="flex items-center space-x-3">
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllAsRead}
+                        className="text-xs text-blue-600 hover:underline flex items-center space-x-1"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>Mark all read</span>
+                      </button>
+                    )}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearAll();
+                          toast.info("Notification panel cleared.");
+                        }}
+                        className="text-xs text-slate-500 hover:text-red-600 hover:underline flex items-center space-x-1 transition"
+                        title="Clear notifications from your view"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Clear All</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
@@ -131,21 +177,91 @@ export const Navbar = () => {
                   ) : (
                     notifications.map((n) => {
                       const isRoleRequest = n.type === "ROLE_REQUEST_RECEIVED";
+                      const isInvitation = n.type === "PROJECT_INVITATION_RECEIVED";
                       const reqStatus = n.metadata?.requestStatus;
+                      const invStatus = n.metadata?.invitationStatus;
                       const isPendingRoleReq = isRoleRequest && reqStatus === "PENDING";
-                      const isBusy = processingReqId === n.metadata?.requestId;
+                      const isPendingInvitation = isInvitation && invStatus === "PENDING";
+                      const isActionable = isPendingRoleReq || isPendingInvitation;
+                      const isBusy =
+                        processingReqId === n.metadata?.requestId ||
+                        processingReqId === n.metadata?.invitationId;
 
                       return (
                         <div
                           key={n._id}
                           onClick={() => {
-                            if (!isPendingRoleReq) markAsRead(n._id);
+                            if (!isActionable) markAsRead(n._id);
                           }}
                           className={`px-4 py-3 text-xs transition ${
-                            !isPendingRoleReq ? "hover:bg-slate-50 cursor-pointer" : "bg-blue-50/40"
-                          } ${!n.isRead && !isPendingRoleReq ? "bg-blue-50/60 font-medium" : "text-slate-600"}`}
+                            !isActionable ? "hover:bg-slate-50 cursor-pointer" : "bg-blue-50/40"
+                          } ${!n.isRead && !isActionable ? "bg-blue-50/60 font-medium" : "text-slate-600"}`}
                         >
-                          {isRoleRequest ? (
+                          {isInvitation ? (
+                            <div className="space-y-2">
+                              <div className="flex items-start space-x-2">
+                                <FolderKanban className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                <div className="space-y-1 flex-1">
+                                  <p className="text-slate-800 font-semibold">
+                                    Project Invitation — {n.metadata?.projectName || "Project"}
+                                  </p>
+                                  <p className="text-[11px] text-slate-600">
+                                    Invited by <span className="font-semibold">{n.metadata?.invitedByName || "Admin"}</span>
+                                  </p>
+                                  {n.metadata?.projectDescription && (
+                                    <p className="text-[11px] text-slate-500 line-clamp-2">
+                                      {n.metadata.projectDescription}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center space-x-1.5 text-[11px]">
+                                    <span className="text-slate-500">Proposed Role:</span>
+                                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">
+                                      {formatRoleLabel(n.metadata?.proposedRole)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {isPendingInvitation ? (
+                                <div className="flex items-center space-x-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={(e) => handleInvitationResponse(e, n.metadata.invitationId, "ACCEPT")}
+                                    className="flex-1 py-1.5 px-2 bg-emerald-600 text-white rounded-lg text-[11px] font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center space-x-1 transition"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>{isBusy ? "Processing..." : "Accept"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={(e) => handleInvitationResponse(e, n.metadata.invitationId, "REJECT")}
+                                    className="flex-1 py-1.5 px-2 border border-red-200 text-red-600 bg-white rounded-lg text-[11px] font-semibold hover:bg-red-50 disabled:opacity-50 flex items-center justify-center space-x-1 transition"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <span
+                                  className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    invStatus === "ACCEPTED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : invStatus === "REJECTED"
+                                      ? "bg-red-100 text-red-700"
+                                      : "bg-slate-200 text-slate-600"
+                                  }`}
+                                >
+                                  {invStatus}
+                                </span>
+                              )}
+
+                              <div className="text-[10px] text-slate-400">
+                                {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              </div>
+                            </div>
+                          ) : isRoleRequest ? (
                             <div className="space-y-2">
                               <div className="flex items-start space-x-2">
                                 <Shield className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
@@ -227,7 +343,7 @@ export const Navbar = () => {
           </div>
 
           {/* User profile info */}
-          <div className="flex items-center space-x-3 border-l pl-4 border-slate-200">
+          <div className="flex items-center space-x-2 sm:space-x-3 border-l pl-2 sm:pl-4 border-slate-200">
             <div className="text-right hidden sm:block">
               <div className="text-sm font-semibold text-slate-800 flex items-center space-x-1 justify-end">
                 <span>{user?.name}</span>

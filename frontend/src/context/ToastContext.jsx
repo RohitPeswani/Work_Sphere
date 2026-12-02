@@ -60,7 +60,7 @@ export const ToastProvider = ({ children }) => {
     <ToastContext.Provider value={toast}>
       {children}
       {/* Toast Container */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col space-y-2.5 max-w-sm w-full pointer-events-none">
+      <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-50 flex flex-col space-y-2.5 sm:max-w-sm sm:w-full pointer-events-none">
         {toasts.map((t) => {
           const style = getToastStyle(t.type);
           return (

@@ -37,19 +37,19 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-slate-100 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <div className="inline-flex w-12 h-12 rounded-2xl bg-blue-600 items-center justify-center text-white shadow-lg font-black text-xl mb-3">
           WS
         </div>
-        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">WorkSphere</h2>
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">WorkSphere</h2>
         <p className="mt-2 text-sm text-slate-600">
           Sign in to your account to manage tasks & projects
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow-xl sm:rounded-2xl sm:px-10 border border-slate-200">
+      <div className="mt-6 sm:mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-white py-6 sm:py-8 px-5 sm:px-10 shadow-xl rounded-2xl border border-slate-200">
           <form className="space-y-5" onSubmit={handleSubmit}>
             {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} />}
 
@@ -97,7 +97,7 @@ export const LoginPage = () => {
             <p className="text-xs text-slate-500 font-semibold mb-2 text-center">
               Quick Demo Accounts:
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleQuickLogin("admin@teamwork.local")}

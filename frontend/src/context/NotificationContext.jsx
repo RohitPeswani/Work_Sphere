@@ -1,34 +1,49 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { notificationApi, roleRequestApi } from "../api/extra.api.js";
+import { notificationApi, roleRequestApi, invitationApi } from "../api/extra.api.js";
 import { useAuth } from "./AuthContext.jsx";
 
 const NotificationContext = createContext(null);
 
+const getClearedStorageKey = (userId) => `teamwork_cleared_notifications_${userId}`;
+
+const getClearedNotificationIds = (userId) => {
+  if (!userId) return new Set();
+  try {
+    const raw = localStorage.getItem(getClearedStorageKey(userId));
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set();
+  }
+};
+
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated, refreshUser } = useAuth();
+  const { isAuthenticated, user, refreshUser } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !user?._id) return;
     try {
       setLoading(true);
       const data = await notificationApi.getAll();
-      setNotifications(data || []);
+      const clearedIds = getClearedNotificationIds(user._id);
+      setNotifications((data || []).filter((n) => !clearedIds.has(n._id)));
     } catch (err) {
       console.error("Failed to fetch notifications:", err);
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?._id]);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && user?._id) {
       fetchNotifications();
       const interval = setInterval(fetchNotifications, 15000); // 15s polling
       return () => clearInterval(interval);
+    } else {
+      setNotifications([]);
     }
-  }, [isAuthenticated, fetchNotifications]);
+  }, [isAuthenticated, user?._id, fetchNotifications]);
 
   const markAsRead = async (id) => {
     try {
@@ -75,6 +90,39 @@ export const NotificationProvider = ({ children }) => {
     return updatedRequest;
   };
 
+  const respondToInvitation = async (invitationId, action) => {
+    const updatedInvitation =
+      action === "ACCEPT"
+        ? await invitationApi.accept(invitationId)
+        : await invitationApi.reject(invitationId);
+
+    const nextStatus = action === "ACCEPT" ? "ACCEPTED" : "REJECTED";
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.metadata?.invitationId === invitationId
+          ? {
+              ...n,
+              isRead: true,
+              metadata: { ...n.metadata, invitationStatus: nextStatus }
+            }
+          : n
+      )
+    );
+    await fetchNotifications();
+    return updatedInvitation;
+  };
+
+  const clearAll = () => {
+    if (!user?._id || notifications.length === 0) return;
+    const clearedIds = getClearedNotificationIds(user._id);
+    notifications.forEach((n) => clearedIds.add(n._id));
+    localStorage.setItem(
+      getClearedStorageKey(user._id),
+      JSON.stringify(Array.from(clearedIds))
+    );
+    setNotifications([]);
+  };
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -86,7 +134,9 @@ export const NotificationProvider = ({ children }) => {
         fetchNotifications,
         markAsRead,
         markAllAsRead,
-        respondToRoleRequest
+        clearAll,
+        respondToRoleRequest,
+        respondToInvitation
       }}
     >
       {children}

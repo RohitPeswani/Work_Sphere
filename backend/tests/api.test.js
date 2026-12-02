@@ -9,6 +9,19 @@ describe("WorkSphere Backend API Test Suite", () => {
   let testTaskId = "";
   let testUserId = "";
 
+  const inviteAndAccept = async (projectId, userId, userToken, role = "MEMBER") => {
+    const invRes = await request(app)
+      .post(`/api/projects/${projectId}/invitations`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .send({ userId, role });
+    expect(invRes.status).toBe(201);
+    const acceptRes = await request(app)
+      .patch(`/api/invitations/${invRes.body.data._id}/accept`)
+      .set("Authorization", `Bearer ${userToken}`);
+    expect(acceptRes.status).toBe(200);
+    return acceptRes.body.data;
+  };
+
   beforeAll(async () => {
     if (mongoose.connection.readyState === 0) {
       await mongoose.connect(config.mongodbUri);
@@ -248,14 +261,16 @@ describe("WorkSphere Backend API Test Suite", () => {
       expect(res.body.message).toContain("Conflict detected");
     });
 
-    it("should reject moving completed task directly to TODO without reopen", async () => {
-      const res = await request(app)
-        .patch(`/api/tasks/${testTaskId}/status`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ status: "TODO" });
+    it("should reject moving completed task directly to TODO, IN_PROGRESS, or BLOCKED without reopen", async () => {
+      for (const targetStatus of ["TODO", "IN_PROGRESS", "BLOCKED"]) {
+        const res = await request(app)
+          .patch(`/api/tasks/${testTaskId}/status`)
+          .set("Authorization", `Bearer ${authToken}`)
+          .send({ status: targetStatus });
 
-      expect(res.status).toBe(400);
-      expect(res.body.message).toContain("reopen action");
+        expect(res.status).toBe(400);
+        expect(res.body.message).toContain("reopen action");
+      }
     });
 
     it("should reject non-reporter developer from reopening a completed task (403 Forbidden)", async () => {
@@ -270,11 +285,8 @@ describe("WorkSphere Backend API Test Suite", () => {
       const devToken = regRes.body.data.token;
       const devUserId = regRes.body.data.user._id;
 
-      // Add dev to project members
-      await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: devUserId, role: "DEVELOPER" });
+      // Add dev to project members via invitation acceptance
+      await inviteAndAccept(testProjectId, devUserId, devToken, "MEMBER");
 
       // Dev tries to reopen task reported by PM
       const res = await request(app)
@@ -365,10 +377,7 @@ describe("WorkSphere Backend API Test Suite", () => {
       const devToken = regRes.body.data.token;
       const devUserId = regRes.body.data.user._id;
 
-      await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: devUserId, role: "MEMBER" });
+      await inviteAndAccept(testProjectId, devUserId, devToken, "MEMBER");
 
       const res = await request(app)
         .delete(`/api/tasks/${testTaskId}`)
@@ -390,10 +399,7 @@ describe("WorkSphere Backend API Test Suite", () => {
       const devToken = regRes.body.data.token;
       const devUserId = regRes.body.data.user._id;
 
-      await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: devUserId, role: "MEMBER" });
+      await inviteAndAccept(testProjectId, devUserId, devToken, "MEMBER");
 
       const res = await request(app)
         .put(`/api/tasks/${testTaskId}`)
@@ -416,10 +422,7 @@ describe("WorkSphere Backend API Test Suite", () => {
       const devToken = regRes.body.data.token;
       const devUserId = regRes.body.data.user._id;
 
-      await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: devUserId, role: "MEMBER" });
+      await inviteAndAccept(testProjectId, devUserId, devToken, "MEMBER");
 
       const createRes = await request(app)
         .post(`/api/projects/${testProjectId}/tasks`)
@@ -465,10 +468,7 @@ describe("WorkSphere Backend API Test Suite", () => {
       const devToken = regRes.body.data.token;
       const devUserId = regRes.body.data.user._id;
 
-      await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: devUserId, role: "MEMBER" });
+      await inviteAndAccept(testProjectId, devUserId, devToken, "MEMBER");
 
       const res = await request(app)
         .patch(`/api/tasks/${testTaskId}/status`)
@@ -519,12 +519,8 @@ describe("WorkSphere Backend API Test Suite", () => {
         });
       otherUserToken = otherRes.body.data.token;
 
-      // Add target dev as MEMBER
-      const addRes = await request(app)
-        .post(`/api/projects/${testProjectId}/members`)
-        .set("Authorization", `Bearer ${authToken}`)
-        .send({ userId: targetDevId, role: "MEMBER" });
-      expect(addRes.status).toBe(200);
+      // Add target dev as MEMBER via invitation acceptance
+      await inviteAndAccept(testProjectId, targetDevId, targetDevToken, "MEMBER");
     });
 
     it("should reject direct role overwrite via addProjectMember for existing members (400 Bad Request)", async () => {
@@ -784,6 +780,169 @@ describe("WorkSphere Backend API Test Suite", () => {
         .get("/api/auth/me")
         .set("Authorization", `Bearer ${globalTargetToken}`);
       expect(meRes.body.data.user.role).toBe("PROJECT_ADMIN");
+    });
+  });
+
+  describe("Project Invitation & Approval Workflow", () => {
+    let inviteeToken = "";
+    let inviteeId = "";
+    let outsiderToken = "";
+    let pendingInvId = "";
+
+    beforeAll(async () => {
+      const u1 = await request(app)
+        .post("/api/auth/register")
+        .send({
+          name: "Invited Developer",
+          email: `invitee_${Date.now()}@example.com`,
+          password: "password123"
+        });
+      inviteeToken = u1.body.data.token;
+      inviteeId = u1.body.data.user._id;
+
+      const u2 = await request(app)
+        .post("/api/auth/register")
+        .send({
+          name: "Outsider User",
+          email: `inv_outsider_${Date.now()}@example.com`,
+          password: "password123"
+        });
+      outsiderToken = u2.body.data.token;
+    });
+
+    it("should reject non-admin from sending a project invitation (403 Forbidden)", async () => {
+      const res = await request(app)
+        .post(`/api/projects/${testProjectId}/invitations`)
+        .set("Authorization", `Bearer ${inviteeToken}`)
+        .send({ userId: inviteeId, role: "MEMBER" });
+
+      expect(res.status).toBe(403);
+    });
+
+    it("should create a PENDING invitation without adding the user to the project and notify invitee", async () => {
+      const res = await request(app)
+        .post(`/api/projects/${testProjectId}/members`)
+        .set("Authorization", `Bearer ${authToken}`)
+        .send({ userId: inviteeId, role: "MEMBER" });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.status).toBe("PENDING");
+      expect(res.body.data.proposedRole).toBe("MEMBER");
+      pendingInvId = res.body.data._id;
+
+      // User should NOT be a member yet
+      const projRes = await request(app)
+        .get(`/api/projects/${testProjectId}`)
+        .set("Authorization", `Bearer ${authToken}`);
+      const isMember = projRes.body.data.members.some(
+        (m) => (m.userId._id || m.userId) === inviteeId
+      );
+      expect(isMember).toBe(false);
+
+      // Invitee received notification
+      const notifRes = await request(app)
+        .get("/api/notifications")
+        .set("Authorization", `Bearer ${inviteeToken}`);
+      const invNotif = notifRes.body.data.find(
+        (n) => n.type === "PROJECT_INVITATION_RECEIVED" && n.metadata?.invitationId === pendingInvId
+      );
+      expect(invNotif).toBeDefined();
+      expect(invNotif.metadata.invitationStatus).toBe("PENDING");
+    });
+
+    it("should prevent duplicate pending invitations (409 Conflict)", async () => {
+      const res = await request(app)
+        .post(`/api/projects/${testProjectId}/invitations`)
+        .set("Authorization", `Bearer ${authToken}`)
+        .send({ userId: inviteeId, role: "ADMIN" });
+
+      expect(res.status).toBe(409);
+    });
+
+    it("should reject unauthorized user from accepting someone else's invitation (403 Forbidden)", async () => {
+      const res = await request(app)
+        .patch(`/api/invitations/${pendingInvId}/accept`)
+        .set("Authorization", `Bearer ${outsiderToken}`);
+
+      expect(res.status).toBe(403);
+    });
+
+    it("should allow invited user to reject invitation, stay out of project, and notify inviter", async () => {
+      const res = await request(app)
+        .patch(`/api/invitations/${pendingInvId}/reject`)
+        .set("Authorization", `Bearer ${inviteeToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe("REJECTED");
+
+      // Re-responding should fail
+      const retryRes = await request(app)
+        .patch(`/api/invitations/${pendingInvId}/accept`)
+        .set("Authorization", `Bearer ${inviteeToken}`);
+      expect(retryRes.status).toBe(400);
+
+      // Inviter notified
+      const adminNotifs = await request(app)
+        .get("/api/notifications")
+        .set("Authorization", `Bearer ${authToken}`);
+      const rejNotif = adminNotifs.body.data.find(
+        (n) => n.type === "PROJECT_INVITATION_REJECTED" && n.metadata?.invitationId === pendingInvId
+      );
+      expect(rejNotif).toBeDefined();
+    });
+
+    it("should allow Admin to cancel a pending invitation and block subsequent acceptance", async () => {
+      const createRes = await request(app)
+        .post(`/api/projects/${testProjectId}/invitations`)
+        .set("Authorization", `Bearer ${authToken}`)
+        .send({ userId: inviteeId, role: "ADMIN" });
+      expect(createRes.status).toBe(201);
+      const cancelInvId = createRes.body.data._id;
+
+      const cancelRes = await request(app)
+        .patch(`/api/invitations/${cancelInvId}/cancel`)
+        .set("Authorization", `Bearer ${authToken}`);
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.data.status).toBe("CANCELLED");
+
+      const acceptRes = await request(app)
+        .patch(`/api/invitations/${cancelInvId}/accept`)
+        .set("Authorization", `Bearer ${inviteeToken}`);
+      expect(acceptRes.status).toBe(400);
+    });
+
+    it("should allow invited user to accept invitation, join project with proposed role, and notify inviter", async () => {
+      const createRes = await request(app)
+        .post(`/api/projects/${testProjectId}/invitations`)
+        .set("Authorization", `Bearer ${authToken}`)
+        .send({ userId: inviteeId, role: "ADMIN" });
+      expect(createRes.status).toBe(201);
+      const acceptInvId = createRes.body.data._id;
+
+      const acceptRes = await request(app)
+        .patch(`/api/invitations/${acceptInvId}/accept`)
+        .set("Authorization", `Bearer ${inviteeToken}`);
+      expect(acceptRes.status).toBe(200);
+      expect(acceptRes.body.data.status).toBe("ACCEPTED");
+
+      // User is now a member with role ADMIN
+      const projRes = await request(app)
+        .get(`/api/projects/${testProjectId}`)
+        .set("Authorization", `Bearer ${authToken}`);
+      const member = projRes.body.data.members.find(
+        (m) => (m.userId._id || m.userId) === inviteeId
+      );
+      expect(member).toBeDefined();
+      expect(member.role).toBe("ADMIN");
+
+      // Inviter notified
+      const adminNotifs = await request(app)
+        .get("/api/notifications")
+        .set("Authorization", `Bearer ${authToken}`);
+      const accNotif = adminNotifs.body.data.find(
+        (n) => n.type === "PROJECT_INVITATION_ACCEPTED" && n.metadata?.invitationId === acceptInvId
+      );
+      expect(accNotif).toBeDefined();
     });
   });
 });
