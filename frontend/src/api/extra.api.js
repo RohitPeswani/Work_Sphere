@@ -1,4 +1,4 @@
-import { api } from "./client.js";
+import { api, API_BASE_URL } from "./client.js";
 
 export const commentApi = {
   getByTask: async (taskId) => {
@@ -51,7 +51,7 @@ export const attachmentApi = {
   },
   getDownloadUrl: (attachmentId) => {
     const token = localStorage.getItem("teamwork_token");
-    return `/api/attachments/${attachmentId}/download${token ? `?token=${token}` : ""}`;
+    return `${API_BASE_URL}/attachments/${attachmentId}/download${token ? `?token=${token}` : ""}`;
   }
 };
 
