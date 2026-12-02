@@ -10,7 +10,8 @@ export const uploadAttachment = async (req, res, next) => {
     const attachment = await attachmentService.createAttachment(
       req.params.taskId,
       req.user._id,
-      req.file
+      req.file,
+      req.user.role
     );
     res.status(201).json({ status: "success", data: attachment });
   } catch (error) {

@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { projectApi } from "../api/project.api.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { AlertBanner } from "../components/AlertBanner.jsx";
-import { Plus, FolderKanban, Users, Calendar, ArrowRight } from "lucide-react";
+import { Plus, FolderKanban, Users, Calendar, ArrowRight, ShieldCheck, Lock, Trash2 } from "lucide-react";
 
 export const ProjectsPage = () => {
+  const { user } = useAuth();
+  const toast = useToast();
   const [projects, setProjects] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -17,6 +21,8 @@ export const ProjectsPage = () => {
     endDate: ""
   });
 
+  const canCreateProject = user?.role === "PROJECT_ADMIN" || user?.role === "SYSTEM_ADMIN";
+
   useEffect(() => {
     loadProjects();
   }, []);
@@ -27,7 +33,9 @@ export const ProjectsPage = () => {
       const data = await projectApi.getAll();
       setProjects(data);
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      const msg = err.response?.data?.message || err.message;
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -35,10 +43,15 @@ export const ProjectsPage = () => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!canCreateProject) {
+      toast.error("Permission denied: Only Project Administrators and System Administrators can create projects.");
+      return;
+    }
     try {
       const created = await projectApi.create(formData);
       setProjects([created, ...projects]);
       setIsModalOpen(false);
+      toast.success(`Project "${created.name}" created successfully!`);
       setFormData({
         name: "",
         description: "",
@@ -46,7 +59,28 @@ export const ProjectsPage = () => {
         endDate: ""
       });
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      const msg = err.response?.data?.message || err.message;
+      setError(msg);
+      toast.error(msg);
+    }
+  };
+
+  const handleDeleteProject = async (e, proj) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const confirmName = window.prompt(
+      `Permanently delete project "${proj.name}" and all its tasks?\nType "${proj.name}" to confirm:`
+    );
+    if (confirmName !== proj.name) {
+      if (confirmName !== null) toast.warning("Project name did not match. Deletion cancelled.");
+      return;
+    }
+    try {
+      await projectApi.delete(proj._id);
+      setProjects((prev) => prev.filter((p) => p._id !== proj._id));
+      toast.success(`Project "${proj.name}" deleted successfully.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message);
     }
   };
 
@@ -60,13 +94,20 @@ export const ProjectsPage = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 flex items-center space-x-1.5 shadow-sm transition"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Project</span>
-        </button>
+        {canCreateProject ? (
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 flex items-center space-x-1.5 shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Project</span>
+          </button>
+        ) : (
+          <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 text-slate-600 rounded-xl text-xs font-semibold border border-slate-200">
+            <Lock className="w-3.5 h-3.5 text-slate-400" />
+            <span>Developer Account (Assigned Projects Only)</span>
+          </div>
+        )}
       </div>
 
       {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} />}
@@ -76,14 +117,22 @@ export const ProjectsPage = () => {
       ) : projects.length === 0 ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
           <FolderKanban className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="font-bold text-slate-700">No Projects Found</h3>
-          <p className="text-xs text-slate-400 mt-1 mb-4">Get started by creating your first project</p>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
-          >
-            Create Project
-          </button>
+          <h3 className="font-bold text-slate-700">
+            {canCreateProject ? "No Projects Found" : "No Projects Assigned"}
+          </h3>
+          <p className="text-xs text-slate-400 mt-1 mb-4">
+            {canCreateProject
+              ? "Get started by creating your first project workspace"
+              : "You are not currently assigned to any projects. Contact your Project Administrator to be invited."}
+          </p>
+          {canCreateProject && (
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
+            >
+              Create Project
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -121,13 +170,24 @@ export const ProjectsPage = () => {
                   </span>
                 </div>
 
-                <Link
-                  to={`/projects/${proj._id}`}
-                  className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-semibold hover:bg-blue-100 flex items-center space-x-1 transition"
-                >
-                  <span>Open</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+                <div className="flex items-center space-x-2">
+                  {(user?.role === "SYSTEM_ADMIN" || (proj.ownerId?._id || proj.ownerId) === user?._id) && (
+                    <button
+                      onClick={(e) => handleDeleteProject(e, proj)}
+                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                      title="Delete Project"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <Link
+                    to={`/projects/${proj._id}`}
+                    className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-semibold hover:bg-blue-100 flex items-center space-x-1 transition"
+                  >
+                    <span>Open</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

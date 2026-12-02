@@ -1,7 +1,7 @@
 import React from "react";
-import { Calendar, User, Clock, AlertTriangle, Paperclip, MessageSquare } from "lucide-react";
+import { Calendar, User, Clock, AlertTriangle, Paperclip, MessageSquare, GripVertical } from "lucide-react";
 
-export const TaskCard = ({ task, onClick, onStatusChange }) => {
+export const TaskCard = ({ task, onClick, onDragStart, onDragEnd, isDragging }) => {
   const isOverdue =
     task.dueDate &&
     new Date(task.dueDate) < new Date() &&
@@ -17,8 +17,15 @@ export const TaskCard = ({ task, onClick, onStatusChange }) => {
 
   return (
     <div
+      draggable={true}
+      onDragStart={(e) => onDragStart && onDragStart(e, task)}
+      onDragEnd={onDragEnd}
       onClick={() => onClick(task)}
-      className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-blue-300 transition cursor-pointer group"
+      className={`bg-white p-4 rounded-xl border border-slate-200 shadow-sm transition-all cursor-grab active:cursor-grabbing group select-none ${
+        isDragging
+          ? "opacity-40 scale-95 border-dashed border-blue-400 shadow-inner"
+          : "hover:shadow-md hover:border-blue-300"
+      }`}
     >
       <div className="flex items-center justify-between mb-2">
         <span
@@ -28,9 +35,10 @@ export const TaskCard = ({ task, onClick, onStatusChange }) => {
         >
           {task.priority}
         </span>
-        <span className="text-[11px] font-mono text-slate-400">
-          v{task.version || 0}
-        </span>
+        <div className="flex items-center space-x-1 text-slate-400">
+          <span className="text-[11px] font-mono">v{task.version || 0}</span>
+          <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition" />
+        </div>
       </div>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-1 line-clamp-2 group-hover:text-blue-600 transition">

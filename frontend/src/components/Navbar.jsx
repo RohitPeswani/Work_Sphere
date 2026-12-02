@@ -2,20 +2,63 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useNotifications } from "../context/NotificationContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import {
   Bell,
   CheckCircle,
   FolderKanban,
   LogOut,
   User as UserIcon,
-  CheckCheck
+  CheckCheck,
+  Check,
+  X,
+  Shield
 } from "lucide-react";
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
-  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { notifications, unreadCount, markAsRead, markAllAsRead, respondToRoleRequest } = useNotifications();
+  const toast = useToast();
   const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [processingReqId, setProcessingReqId] = useState(null);
   const navigate = useNavigate();
+
+  const formatRoleLabel = (role) => {
+    switch (role) {
+      case "ADMIN":
+        return "Project Admin";
+      case "MEMBER":
+        return "Developer";
+      case "REGULAR_USER":
+        return "Regular User";
+      case "PROJECT_ADMIN":
+        return "Project Admin";
+      case "SYSTEM_ADMIN":
+        return "System Admin";
+      default:
+        return role;
+    }
+  };
+
+  const handleRoleResponse = async (e, requestId, action) => {
+    e.stopPropagation();
+    setProcessingReqId(requestId);
+    try {
+      const updated = await respondToRoleRequest(requestId, action);
+      const isGlobal = updated?.scope === "GLOBAL";
+      toast.success(
+        action === "ACCEPT"
+          ? isGlobal
+            ? "Global role assignment accepted! Your account role has been updated."
+            : "Role assignment accepted! Your project role has been updated."
+          : "Role assignment rejected. Your existing role remains unchanged."
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message);
+    } finally {
+      setProcessingReqId(null);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -80,26 +123,103 @@ export const Navbar = () => {
                   )}
                 </div>
 
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
                   {notifications.length === 0 ? (
                     <p className="px-4 py-6 text-center text-xs text-slate-400">
                       No notifications yet
                     </p>
                   ) : (
-                    notifications.map((n) => (
-                      <div
-                        key={n._id}
-                        onClick={() => markAsRead(n._id)}
-                        className={`px-4 py-2.5 text-xs hover:bg-slate-50 cursor-pointer transition ${
-                          !n.isRead ? "bg-blue-50/60 font-medium" : "text-slate-600"
-                        }`}
-                      >
-                        <p className="text-slate-800">{n.message}</p>
-                        <span className="text-[10px] text-slate-400">
-                          {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </span>
-                      </div>
-                    ))
+                    notifications.map((n) => {
+                      const isRoleRequest = n.type === "ROLE_REQUEST_RECEIVED";
+                      const reqStatus = n.metadata?.requestStatus;
+                      const isPendingRoleReq = isRoleRequest && reqStatus === "PENDING";
+                      const isBusy = processingReqId === n.metadata?.requestId;
+
+                      return (
+                        <div
+                          key={n._id}
+                          onClick={() => {
+                            if (!isPendingRoleReq) markAsRead(n._id);
+                          }}
+                          className={`px-4 py-3 text-xs transition ${
+                            !isPendingRoleReq ? "hover:bg-slate-50 cursor-pointer" : "bg-blue-50/40"
+                          } ${!n.isRead && !isPendingRoleReq ? "bg-blue-50/60 font-medium" : "text-slate-600"}`}
+                        >
+                          {isRoleRequest ? (
+                            <div className="space-y-2">
+                              <div className="flex items-start space-x-2">
+                                <Shield className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                <div className="space-y-1 flex-1">
+                                  <p className="text-slate-800 font-semibold">
+                                    {n.metadata?.scope === "GLOBAL"
+                                      ? "Global Role Proposal"
+                                      : `Role Proposal — ${n.metadata?.projectName || "Project"}`}
+                                  </p>
+                                  <p className="text-[11px] text-slate-600">
+                                    Requested by <span className="font-semibold">{n.metadata?.requestedByName || "Admin"}</span>
+                                  </p>
+                                  <div className="flex items-center space-x-1.5 text-[11px]">
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                                      {formatRoleLabel(n.metadata?.currentRole)}
+                                    </span>
+                                    <span className="text-slate-400">→</span>
+                                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">
+                                      {formatRoleLabel(n.metadata?.proposedRole)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {isPendingRoleReq ? (
+                                <div className="flex items-center space-x-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={(e) => handleRoleResponse(e, n.metadata.requestId, "ACCEPT")}
+                                    className="flex-1 py-1.5 px-2 bg-emerald-600 text-white rounded-lg text-[11px] font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center space-x-1 transition"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>{isBusy ? "Processing..." : "Accept"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={(e) => handleRoleResponse(e, n.metadata.requestId, "REJECT")}
+                                    className="flex-1 py-1.5 px-2 border border-red-200 text-red-600 bg-white rounded-lg text-[11px] font-semibold hover:bg-red-50 disabled:opacity-50 flex items-center justify-center space-x-1 transition"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <span
+                                  className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    reqStatus === "ACCEPTED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : reqStatus === "REJECTED"
+                                      ? "bg-red-100 text-red-700"
+                                      : "bg-slate-200 text-slate-600"
+                                  }`}
+                                >
+                                  {reqStatus}
+                                </span>
+                              )}
+
+                              <div className="text-[10px] text-slate-400">
+                                {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="text-slate-800">{n.message}</p>
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               </div>

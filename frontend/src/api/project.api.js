@@ -25,6 +25,10 @@ export const projectApi = {
     const res = await api.delete(`/projects/${projectId}/members/${userId}`);
     return res.data.data;
   },
+  delete: async (projectId) => {
+    const res = await api.delete(`/projects/${projectId}`);
+    return res.data;
+  },
   getDashboard: async (projectId) => {
     const res = await api.get(`/projects/${projectId}/dashboard`);
     return res.data.data;

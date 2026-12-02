@@ -4,7 +4,7 @@ import { User } from "../models/User.js";
 import { config } from "../config/env.js";
 import { BadRequestError, UnauthorizedError, ConflictError } from "../utils/AppError.js";
 
-export const registerUser = async ({ name, email, password, role = "REGULAR_USER" }) => {
+export const registerUser = async ({ name, email, password }) => {
   const existingUser = await User.findOne({ email: email.toLowerCase() });
   if (existingUser) {
     throw new ConflictError("A user with this email address already exists.");
@@ -13,11 +13,12 @@ export const registerUser = async ({ name, email, password, role = "REGULAR_USER
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(password, salt);
 
+  // Security: Always enforce REGULAR_USER on public registration to prevent privilege escalation
   const user = await User.create({
     name,
     email: email.toLowerCase(),
     passwordHash,
-    role
+    role: "REGULAR_USER"
   });
 
   const token = jwt.sign(

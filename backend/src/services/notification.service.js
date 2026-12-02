@@ -29,6 +29,23 @@ export const markAllAsRead = async (userId) => {
   return { message: "All notifications marked as read." };
 };
 
+const formatRoleLabel = (role) => {
+  switch (role) {
+    case "ADMIN":
+      return "Project Admin";
+    case "MEMBER":
+      return "Developer";
+    case "REGULAR_USER":
+      return "Regular User (Developer)";
+    case "PROJECT_ADMIN":
+      return "Project Admin (Manager)";
+    case "SYSTEM_ADMIN":
+      return "System Admin (Administrator)";
+    default:
+      return role;
+  }
+};
+
 // Domain event listeners for notifications
 domainEvents.on("task.assigned", async ({ taskId, taskTitle, assigneeId, assignedBy }) => {
   try {
@@ -56,5 +73,93 @@ domainEvents.on("comment.created", async ({ comment, task, authorId }) => {
     }
   } catch (err) {
     console.error("[Notification] Failed to create comment notification:", err);
+  }
+});
+
+domainEvents.on("roleRequest.created", async ({ request, project, requester, targetUser }) => {
+  try {
+    const isGlobal = request.scope === "GLOBAL";
+    const scopeLabel = isGlobal ? "Global Account" : project.name;
+    const message = isGlobal
+      ? `${requester.name} proposed changing your global account role from ${formatRoleLabel(request.currentRole)} to ${formatRoleLabel(request.proposedRole)}.`
+      : `${requester.name} proposed changing your role in "${project.name}" from ${formatRoleLabel(request.currentRole)} to ${formatRoleLabel(request.proposedRole)}.`;
+
+    await createNotification({
+      userId: targetUser._id,
+      type: "ROLE_REQUEST_RECEIVED",
+      message,
+      metadata: {
+        requestId: request._id,
+        scope: request.scope || "PROJECT",
+        projectId: project?._id || null,
+        projectName: scopeLabel,
+        currentRole: request.currentRole,
+        proposedRole: request.proposedRole,
+        requestedBy: requester._id,
+        requestedByName: requester.name,
+        requestStatus: "PENDING"
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create role request notification:", err);
+  }
+});
+
+domainEvents.on("roleRequest.responded", async ({ request, project, targetUser, action }) => {
+  try {
+    const isAccepted = action === "ACCEPT";
+    const isGlobal = request.scope === "GLOBAL";
+    const scopeLabel = isGlobal ? "Global Account" : project.name;
+    const message = isGlobal
+      ? `${targetUser.name} ${isAccepted ? "accepted" : "rejected"} your proposal to change their global account role to ${formatRoleLabel(request.proposedRole)}.`
+      : `${targetUser.name} ${isAccepted ? "accepted" : "rejected"} your proposal to change their role in "${project.name}" to ${formatRoleLabel(request.proposedRole)}.`;
+
+    await createNotification({
+      userId: request.requestedBy,
+      type: isAccepted ? "ROLE_REQUEST_ACCEPTED" : "ROLE_REQUEST_REJECTED",
+      message,
+      metadata: {
+        requestId: request._id,
+        scope: request.scope || "PROJECT",
+        projectId: project?._id || null,
+        projectName: scopeLabel,
+        currentRole: request.currentRole,
+        proposedRole: request.proposedRole,
+        targetUserId: targetUser._id,
+        targetUserName: targetUser.name,
+        requestStatus: request.status
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create role response notification:", err);
+  }
+});
+
+domainEvents.on("roleRequest.cancelled", async ({ request, project, cancelledBy }) => {
+  try {
+    const isGlobal = request.scope === "GLOBAL";
+    const scopeLabel = isGlobal ? "Global Account" : project.name;
+    const message = isGlobal
+      ? `${cancelledBy.name} cancelled the pending global account role proposal (${formatRoleLabel(request.proposedRole)}).`
+      : `${cancelledBy.name} cancelled the pending role proposal (${formatRoleLabel(request.proposedRole)}) for "${project.name}".`;
+
+    await createNotification({
+      userId: request.targetUserId,
+      type: "ROLE_REQUEST_CANCELLED",
+      message,
+      metadata: {
+        requestId: request._id,
+        scope: request.scope || "PROJECT",
+        projectId: project?._id || null,
+        projectName: scopeLabel,
+        currentRole: request.currentRole,
+        proposedRole: request.proposedRole,
+        cancelledBy: cancelledBy._id,
+        cancelledByName: cancelledBy.name,
+        requestStatus: "CANCELLED"
+      }
+    });
+  } catch (err) {
+    console.error("[Notification] Failed to create role cancellation notification:", err);
   }
 });

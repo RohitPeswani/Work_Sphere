@@ -2,7 +2,12 @@ import * as commentService from "../services/comment.service.js";
 
 export const createComment = async (req, res, next) => {
   try {
-    const comment = await commentService.createComment(req.params.taskId, req.user._id, req.body.content);
+    const comment = await commentService.createComment(
+      req.params.taskId,
+      req.user._id,
+      req.body.content,
+      req.user.role
+    );
     res.status(201).json({ status: "success", data: comment });
   } catch (error) {
     next(error);

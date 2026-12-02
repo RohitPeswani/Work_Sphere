@@ -56,6 +56,18 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("teamwork_user");
   };
 
+  const refreshUser = async () => {
+    try {
+      const res = await authApi.getMe();
+      setUser(res.data.user);
+      localStorage.setItem("teamwork_user", JSON.stringify(res.data.user));
+      return res.data.user;
+    } catch (err) {
+      console.error("Failed to refresh user profile:", err);
+      return null;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -65,7 +77,8 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
-        logout
+        logout,
+        refreshUser
       }}
     >
       {children}

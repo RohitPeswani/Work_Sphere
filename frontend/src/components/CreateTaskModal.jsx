@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import { Modal } from "./Modal.jsx";
 import { AlertBanner } from "./AlertBanner.jsx";
 import { taskApi } from "../api/task.api.js";
+import { useToast } from "../context/ToastContext.jsx";
 
 export const CreateTaskModal = ({ isOpen, onClose, project, onTaskCreated }) => {
   if (!project) return null;
 
+  const toast = useToast();
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -22,6 +24,7 @@ export const CreateTaskModal = ({ isOpen, onClose, project, onTaskCreated }) => 
     setError(null);
     try {
       const task = await taskApi.create(project._id, formData);
+      toast.success(`Task "${task.title}" created successfully!`);
       onTaskCreated(task);
       setFormData({
         title: "",
@@ -32,7 +35,9 @@ export const CreateTaskModal = ({ isOpen, onClose, project, onTaskCreated }) => 
       });
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || err.message);
+      const msg = err.response?.data?.message || err.message;
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }

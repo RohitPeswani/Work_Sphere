@@ -1,5 +1,9 @@
+import fs from "fs";
 import { Task } from "../models/Task.js";
 import { Project } from "../models/Project.js";
+import { Comment } from "../models/Comment.js";
+import { Attachment } from "../models/Attachment.js";
+import { TaskHistory } from "../models/TaskHistory.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
@@ -152,6 +156,54 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     throw new NotFoundError("Associated project not found.");
   }
 
+  // Authorization Check: User must belong to the parent project (or be SYSTEM_ADMIN)
+  const isOwner = (project.ownerId?._id || project.ownerId)?.toString() === userId.toString();
+  const isProjectAdmin =
+    project.members.some(
+      (m) => (m.userId?._id || m.userId)?.toString() === userId.toString() && m.role === "ADMIN"
+    ) ||
+    isOwner ||
+    userRole === "SYSTEM_ADMIN";
+
+  const isProjectMember =
+    project.members.some(
+      (m) => (m.userId?._id || m.userId)?.toString() === userId.toString()
+    ) || isProjectAdmin;
+
+  if (!isProjectMember) {
+    throw new ForbiddenError("You must be a member of this project to modify its tasks.");
+  }
+
+  const isReporter =
+    (task.reporterId?._id || task.reporterId)?.toString() === userId.toString();
+
+  const canEditAllFields = isProjectAdmin || isReporter;
+
+  // Developer Field Restriction: Only Task Reporter, Project Admin, or System Admin can update all fields
+  if (!canEditAllFields) {
+    const nonStatusFields = ["title", "description", "priority", "assigneeId", "dueDate"];
+    const attemptedFields = nonStatusFields.filter((f) => {
+      if (updateData[f] === undefined) return false;
+      const currentVal =
+        f === "assigneeId"
+          ? ((task.assigneeId?._id || task.assigneeId)?.toString() || "")
+          : f === "dueDate"
+          ? (task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "")
+          : String(task[f] ?? "");
+      const newVal =
+        f === "dueDate" && updateData.dueDate
+          ? new Date(updateData.dueDate).toISOString().split("T")[0]
+          : String(updateData[f] ?? "");
+      return newVal !== currentVal;
+    });
+
+    if (attemptedFields.length > 0) {
+      throw new ForbiddenError(
+        `Permission denied: Only the task creator or a project administrator can modify ${attemptedFields.join(", ")}. Non-creator developers can only update task status.`
+      );
+    }
+  }
+
   // Business Rule: An archived task cannot be modified
   if (task.status === "ARCHIVED" && updateData.status !== "ARCHIVED") {
     // Only Project Admin / System Admin can unarchive
@@ -199,6 +251,25 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     throw new BadRequestError("A completed task cannot move directly to TODO without a reopen action.");
   }
 
+  // Tier-4: Only Task Reporter, Project Admin, or System Admin can reopen a completed task
+  if (updateData.isReopen) {
+    const isOwner = project.ownerId.toString() === userId.toString();
+    const isProjectAdmin =
+      project.members.some(
+        (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
+      ) ||
+      isOwner ||
+      userRole === "SYSTEM_ADMIN";
+    const isReporter =
+      task.reporterId && task.reporterId.toString() === userId.toString();
+
+    if (!isProjectAdmin && !isReporter) {
+      throw new ForbiddenError(
+        "Only the task reporter or a project administrator can reopen this task."
+      );
+    }
+  }
+
   // Business Rule: Only project admin can archive or delete
   if (updateData.status === "ARCHIVED" && task.status !== "ARCHIVED") {
     const isOwner = project.ownerId.toString() === userId.toString();
@@ -214,10 +285,16 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
   const oldTask = task.toObject();
 
   // Apply updates
-  const fields = ["title", "description", "status", "priority", "assigneeId", "dueDate"];
-  for (const field of fields) {
-    if (updateData[field] !== undefined) {
-      task[field] = updateData[field];
+  if (!canEditAllFields) {
+    if (updateData.status !== undefined) {
+      task.status = updateData.status;
+    }
+  } else {
+    const fields = ["title", "description", "status", "priority", "assigneeId", "dueDate"];
+    for (const field of fields) {
+      if (updateData[field] !== undefined) {
+        task[field] = updateData[field];
+      }
     }
   }
 
@@ -248,17 +325,38 @@ export const deleteTask = async (taskId, userId, userRole) => {
     throw new NotFoundError("Project not found.");
   }
 
-  // Business Rule: Only project admins can delete tasks
-  const isOwner = project.ownerId.toString() === userId.toString();
-  const isAdmin = project.members.some(
-    (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
+  // Business Rule: Project Admins, System Admins, or the Task Reporter (creator) can delete tasks
+  const isOwner = (project.ownerId?._id || project.ownerId)?.toString() === userId.toString();
+  const isProjectAdmin = project.members.some(
+    (m) => (m.userId?._id || m.userId)?.toString() === userId.toString() && m.role === "ADMIN"
   ) || userRole === "SYSTEM_ADMIN" || isOwner;
 
-  if (!isAdmin) {
-    throw new ForbiddenError("Only project administrators can delete tasks.");
+  const isReporter =
+    (task.reporterId?._id || task.reporterId)?.toString() === userId.toString();
+
+  const canDelete = isProjectAdmin || isReporter;
+
+  if (!canDelete) {
+    throw new ForbiddenError("Only the task reporter or a project administrator can delete this task.");
   }
 
+  // Cascading cleanup of physical attachment files
+  const attachments = await Attachment.find({ taskId });
+  for (const att of attachments) {
+    if (att.storagePath && fs.existsSync(att.storagePath)) {
+      try {
+        fs.unlinkSync(att.storagePath);
+      } catch (err) {
+        console.error(`Failed to delete attachment file: ${att.storagePath}`, err);
+      }
+    }
+  }
+
+  await Attachment.deleteMany({ taskId });
+  await Comment.deleteMany({ taskId });
+  await TaskHistory.deleteMany({ taskId });
   await Task.findByIdAndDelete(taskId);
+
   domainEvents.emit("task.deleted", { taskId, projectId: task.projectId });
   return { message: "Task deleted successfully." };
 };

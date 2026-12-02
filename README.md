@@ -10,7 +10,7 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-7.0-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Vite](https://img.shields.io/badge/Vite-6.x-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Jest Tests](https://img.shields.io/badge/Tests-12%2F12%20Passing-brightgreen?style=for-the-badge&logo=jest&logoColor=white)](https://jestjs.io/)
+[![Jest Tests](https://img.shields.io/badge/Tests-25%2F25%20Passing-brightgreen?style=for-the-badge&logo=jest&logoColor=white)](https://jestjs.io/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 
 [Features](#-key-features) • [Architecture](#-architecture) • [Getting Started](#-quick-start-guide) • [Demo Credentials](#-pre-seeded-demo-accounts) • [API Reference](#-api-endpoints) • [Testing](#-running-tests) • [Docker](#-docker-support)
@@ -226,6 +226,7 @@ The login screen features **one-click quick-login buttons**, or you can manually
 - `GET /api/projects` — List projects associated with the user
 - `GET /api/projects/:projectId` — Get project details and members
 - `PUT /api/projects/:projectId` — Update project information
+- `DELETE /api/projects/:projectId` — Delete project & cascade purge tasks/attachments (Owner/System Admin)
 - `POST /api/projects/:projectId/members` — Add member with role (`ADMIN` / `MEMBER`)
 - `DELETE /api/projects/:projectId/members/:userId` — Remove member from project
 - `GET /api/projects/:projectId/dashboard` — Aggregated analytics & stats
@@ -272,18 +273,31 @@ PASS tests/api.test.js
       ✓ GET /api/auth/me should return current user profile
     Phase 2: Projects & Membership
       ✓ GET /api/projects/:projectId should return project details with members
+      ✓ should reject regular developer from creating a project (403 Forbidden)
+      ✓ should allow Project Administrator to create a project
+      ✓ should scope GET /api/users to only co-members for non-admin users
+      ✓ should reject non-owner developer from deleting a project (403 Forbidden)
+      ✓ should allow project owner or system admin to delete a project with cascading cleanup
     Phase 3 & 4: Task Business Rules, Search & OCC
       ✓ should create a new task successfully
       ✓ should reject assigning a non-member to a task
       ✓ should enforce Optimistic Concurrency Control (OCC) conflict detection
       ✓ should reject moving completed task directly to TODO without reopen
-      ✓ should allow moving completed task to TODO via dedicated reopen endpoint
+      ✓ should reject non-reporter developer from reopening a completed task (403 Forbidden)
+      ✓ should allow task reporter or project admin to reopen a completed task
       ✓ should search and paginate tasks with metadata
+      ✓ should allow project member to view task details (GET /api/tasks/:id)
+      ✓ should reject non-project member from accessing task details with 403 Forbidden
+      ✓ should reject non-project member from commenting on task with 403 Forbidden
+      ✓ should reject regular developer member from deleting a task with 403 Forbidden
+      ✓ should reject developer member from modifying non-status task fields with 403 Forbidden
+      ✓ should allow developer member to update task status
+      ✓ should allow task creator developer to edit all task fields and delete their own task
     Phase 8: Project Aggregation Dashboard
       ✓ should calculate status counts, overdue tasks, and progress percentage
 
 Test Suites: 1 passed, 1 total
-Tests:       12 passed, 12 total
+Tests:       25 passed, 25 total
 ```
 
 ---

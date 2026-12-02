@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { notificationApi } from "../api/extra.api.js";
+import { notificationApi, roleRequestApi } from "../api/extra.api.js";
 import { useAuth } from "./AuthContext.jsx";
 
 const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, refreshUser } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -50,6 +50,31 @@ export const NotificationProvider = ({ children }) => {
     }
   };
 
+  const respondToRoleRequest = async (requestId, action) => {
+    const updatedRequest =
+      action === "ACCEPT"
+        ? await roleRequestApi.accept(requestId)
+        : await roleRequestApi.reject(requestId);
+
+    const nextStatus = action === "ACCEPT" ? "ACCEPTED" : "REJECTED";
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.metadata?.requestId === requestId
+          ? {
+              ...n,
+              isRead: true,
+              metadata: { ...n.metadata, requestStatus: nextStatus }
+            }
+          : n
+      )
+    );
+    if (action === "ACCEPT" && updatedRequest?.scope === "GLOBAL" && refreshUser) {
+      await refreshUser();
+    }
+    await fetchNotifications();
+    return updatedRequest;
+  };
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -60,7 +85,8 @@ export const NotificationProvider = ({ children }) => {
         loading,
         fetchNotifications,
         markAsRead,
-        markAllAsRead
+        markAllAsRead,
+        respondToRoleRequest
       }}
     >
       {children}

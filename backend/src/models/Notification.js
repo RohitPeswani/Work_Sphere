@@ -10,7 +10,17 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["TASK_ASSIGNED", "TASK_STATUS_CHANGED", "TASK_COMMENT_ADDED", "PROJECT_ADDED", "SYSTEM"],
+      enum: [
+        "TASK_ASSIGNED",
+        "TASK_STATUS_CHANGED",
+        "TASK_COMMENT_ADDED",
+        "PROJECT_ADDED",
+        "ROLE_REQUEST_RECEIVED",
+        "ROLE_REQUEST_ACCEPTED",
+        "ROLE_REQUEST_REJECTED",
+        "ROLE_REQUEST_CANCELLED",
+        "SYSTEM"
+      ],
       default: "SYSTEM"
     },
     message: {

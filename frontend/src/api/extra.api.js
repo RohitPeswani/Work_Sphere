@@ -36,7 +36,23 @@ export const attachmentApi = {
     const res = await api.delete(`/attachments/${attachmentId}`);
     return res.data;
   },
-  getDownloadUrl: (attachmentId) => `/api/attachments/${attachmentId}/download`
+  download: async (attachmentId, originalFileName) => {
+    const res = await api.get(`/attachments/${attachmentId}/download`, {
+      responseType: "blob"
+    });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", originalFileName || "download");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  getDownloadUrl: (attachmentId) => {
+    const token = localStorage.getItem("teamwork_token");
+    return `/api/attachments/${attachmentId}/download${token ? `?token=${token}` : ""}`;
+  }
 };
 
 export const userApi = {
@@ -44,8 +60,16 @@ export const userApi = {
     const res = await api.get("/users");
     return res.data.data;
   },
+  create: async (userData) => {
+    const res = await api.post("/users", userData);
+    return res.data.data;
+  },
   update: async (id, data) => {
     const res = await api.put(`/users/${id}`, data);
+    return res.data.data;
+  },
+  setRole: async (id, role) => {
+    const res = await api.patch(`/users/${id}/role`, { role });
     return res.data.data;
   },
   setStatus: async (id, status) => {
@@ -66,5 +90,46 @@ export const notificationApi = {
   markAllRead: async () => {
     const res = await api.patch("/notifications/read-all");
     return res.data;
+  }
+};
+
+export const roleRequestApi = {
+  create: async (projectId, { targetUserId, proposedRole }) => {
+    const res = await api.post(`/projects/${projectId}/role-requests`, {
+      targetUserId,
+      proposedRole
+    });
+    return res.data.data;
+  },
+  getByProject: async (projectId) => {
+    const res = await api.get(`/projects/${projectId}/role-requests`);
+    return res.data.data;
+  },
+  createGlobal: async (targetUserId, proposedRole) => {
+    const res = await api.post("/users/role-requests", {
+      targetUserId,
+      proposedRole
+    });
+    return res.data.data;
+  },
+  getGlobal: async () => {
+    const res = await api.get("/users/role-requests");
+    return res.data.data;
+  },
+  getMyRequests: async () => {
+    const res = await api.get("/role-requests/me");
+    return res.data.data;
+  },
+  accept: async (requestId) => {
+    const res = await api.patch(`/role-requests/${requestId}/accept`);
+    return res.data.data;
+  },
+  reject: async (requestId) => {
+    const res = await api.patch(`/role-requests/${requestId}/reject`);
+    return res.data.data;
+  },
+  cancel: async (requestId) => {
+    const res = await api.patch(`/role-requests/${requestId}/cancel`);
+    return res.data.data;
   }
 };

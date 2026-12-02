@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { AlertBanner } from "../components/AlertBanner.jsx";
 import { LogIn, Key, Mail, ShieldAlert } from "lucide-react";
 
@@ -10,6 +11,7 @@ export const LoginPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const { login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -17,10 +19,13 @@ export const LoginPage = () => {
     setLoading(true);
     setError(null);
     try {
-      await login(email, password);
+      const loggedInUser = await login(email, password);
+      toast.success(`Welcome back, ${loggedInUser.name}!`);
       navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Login failed. Please check your credentials.");
+      const msg = err.response?.data?.message || "Login failed. Please check your credentials.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }

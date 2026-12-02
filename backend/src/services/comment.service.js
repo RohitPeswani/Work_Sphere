@@ -1,12 +1,27 @@
 import { Comment } from "../models/Comment.js";
 import { Task } from "../models/Task.js";
+import { Project } from "../models/Project.js";
 import { NotFoundError, ForbiddenError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
-export const createComment = async (taskId, authorId, content) => {
+export const createComment = async (taskId, authorId, content, userRole) => {
   const task = await Task.findById(taskId);
   if (!task) {
     throw new NotFoundError("Task not found.");
+  }
+
+  const project = await Project.findById(task.projectId);
+  if (!project) {
+    throw new NotFoundError("Associated project not found.");
+  }
+
+  const isMember =
+    userRole === "SYSTEM_ADMIN" ||
+    project.ownerId.toString() === authorId.toString() ||
+    project.members.some((m) => m.userId.toString() === authorId.toString());
+
+  if (!isMember) {
+    throw new ForbiddenError("You must be a member of this project to comment on this task.");
   }
 
   const comment = await Comment.create({
@@ -54,10 +69,23 @@ export const deleteComment = async (commentId, userId, userRole) => {
     throw new NotFoundError("Comment not found.");
   }
 
-  const isAuthor = comment.authorId.toString() === userId.toString();
-  const isAdmin = userRole === "SYSTEM_ADMIN" || userRole === "PROJECT_ADMIN";
+  const task = await Task.findById(comment.taskId);
+  let isProjectAdmin = false;
+  if (task) {
+    const project = await Project.findById(task.projectId);
+    if (project) {
+      isProjectAdmin =
+        project.ownerId.toString() === userId.toString() ||
+        project.members.some(
+          (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
+        );
+    }
+  }
 
-  if (!isAuthor && !isAdmin) {
+  const isAuthor = comment.authorId.toString() === userId.toString();
+  const isSystemAdmin = userRole === "SYSTEM_ADMIN";
+
+  if (!isAuthor && !isProjectAdmin && !isSystemAdmin) {
     throw new ForbiddenError("You cannot delete this comment.");
   }
 

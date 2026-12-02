@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { projectApi } from "../api/project.api.js";
 import { taskApi } from "../api/task.api.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { KanbanBoard } from "../components/KanbanBoard.jsx";
 import { TaskDetailModal } from "../components/TaskDetailModal.jsx";
 import { CreateTaskModal } from "../components/CreateTaskModal.jsx";
@@ -14,11 +16,16 @@ import {
   List,
   Calendar,
   BarChart2,
-  AlertTriangle
+  AlertTriangle,
+  Eye,
+  Trash2
 } from "lucide-react";
 
 export const ProjectDetailPage = () => {
   const { projectId } = useParams();
+  const { user } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +76,112 @@ export const ProjectDetailPage = () => {
 
   const handleTaskCreated = (newTask) => {
     setTasks((prev) => [newTask, ...prev]);
+    toast.success("Task created successfully!");
+  };
+
+  const handleTaskStatusChange = async (task, targetStatus) => {
+    if (task.status === targetStatus) return;
+
+    if (!isMember) {
+      toast.error("You must be a member of this project to modify tasks.");
+      return;
+    }
+
+    const isReporter =
+      (task.reporterId?._id || task.reporterId)?.toString() === user?._id?.toString();
+    const canReopen = isProjectAdmin || isReporter;
+
+    // Business Rule: Reopening a completed task back to To Do
+    if (task.status === "DONE" && targetStatus === "TODO") {
+      if (!canReopen) {
+        toast.error("Permission denied: Only the task creator or a Project Administrator can reopen this completed task.");
+        return;
+      }
+      try {
+        // Optimistic UI update
+        setTasks((prev) =>
+          prev.map((t) => (t._id === task._id ? { ...t, status: "TODO" } : t))
+        );
+        const updated = await taskApi.reopen(task._id, task.version);
+        setTasks((prev) =>
+          prev.map((t) => (t._id === task._id ? updated : t))
+        );
+        toast.success(`Task "${task.title}" reopened and moved to To Do.`);
+      } catch (err) {
+        setTasks((prev) =>
+          prev.map((t) => (t._id === task._id ? task : t))
+        );
+        toast.error(err.response?.data?.message || err.message);
+      }
+      return;
+    }
+
+    // Standard status transition (TODO, IN_PROGRESS, BLOCKED, DONE)
+    try {
+      // Optimistic UI update
+      setTasks((prev) =>
+        prev.map((t) => (t._id === task._id ? { ...t, status: targetStatus } : t))
+      );
+      const updated = await taskApi.updateStatus(task._id, targetStatus, task.version);
+      setTasks((prev) =>
+        prev.map((t) => (t._id === task._id ? updated : t))
+      );
+      toast.success(`Moved "${task.title}" to ${targetStatus.replace("_", " ")}.`);
+    } catch (err) {
+      // Rollback on failure
+      setTasks((prev) =>
+        prev.map((t) => (t._id === task._id ? task : t))
+      );
+      toast.error(err.response?.data?.message || err.message);
+    }
+  };
+
+  const isMember =
+    user?.role === "SYSTEM_ADMIN" ||
+    project?.ownerId?._id === user?._id ||
+    project?.ownerId === user?._id ||
+    project?.members?.some(
+      (m) => (m.userId?._id || m.userId || m._id)?.toString() === user?._id?.toString()
+    );
+
+  const isProjectAdmin =
+    user?.role === "SYSTEM_ADMIN" ||
+    project?.ownerId?._id === user?._id ||
+    project?.ownerId === user?._id ||
+    project?.members?.some(
+      (m) =>
+        (m.userId?._id || m.userId || m._id)?.toString() === user?._id?.toString() &&
+        m.role === "ADMIN"
+    );
+
+  const isOwnerOrSystemAdmin =
+    user?.role === "SYSTEM_ADMIN" ||
+    project?.ownerId?._id === user?._id ||
+    project?.ownerId === user?._id;
+
+  const handleDeleteProject = async () => {
+    if (!isOwnerOrSystemAdmin) {
+      toast.error("Only the project owner or a system administrator can delete this project.");
+      return;
+    }
+
+    const confirmName = window.prompt(
+      `Are you sure you want to permanently delete "${project.name}"?\nAll tasks, comments, and attachments in this workspace will be deleted.\n\nType "${project.name}" to confirm:`
+    );
+
+    if (confirmName !== project.name) {
+      if (confirmName !== null) toast.warning("Project name did not match. Deletion cancelled.");
+      return;
+    }
+
+    try {
+      await projectApi.delete(project._id);
+      toast.success(`Project "${project.name}" and all its tasks deleted.`);
+      navigate("/projects");
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message;
+      toast.error(msg);
+    }
   };
 
   if (loading) {
@@ -82,6 +195,13 @@ export const ProjectDetailPage = () => {
   return (
     <div className="space-y-6">
       {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} />}
+
+      {!isMember && (
+        <AlertBanner
+          type="warning"
+          message="Observer Mode: You are viewing this project as an observer. Task creation and updates are restricted to project members."
+        />
+      )}
 
       {/* Project Banner */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -97,6 +217,12 @@ export const ProjectDetailPage = () => {
             >
               {project.status}
             </span>
+            {!isMember && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center space-x-1">
+                <Eye className="w-3 h-3 inline mr-1" />
+                Observer
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 max-w-2xl">{project.description || "No description provided."}</p>
 
@@ -117,17 +243,42 @@ export const ProjectDetailPage = () => {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setIsMemberModalOpen(true)}
-            className="px-3.5 py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 flex items-center space-x-1.5 transition"
-          >
-            <Users className="w-3.5 h-3.5 text-slate-500" />
-            <span>Members</span>
-          </button>
+          {isProjectAdmin && (
+            <button
+              onClick={() => setIsMemberModalOpen(true)}
+              className="px-3.5 py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 flex items-center space-x-1.5 transition"
+            >
+              <Users className="w-3.5 h-3.5 text-slate-500" />
+              <span>Members</span>
+            </button>
+          )}
+
+          {isOwnerOrSystemAdmin && (
+            <button
+              onClick={handleDeleteProject}
+              className="px-3.5 py-2 border border-red-200 text-red-600 rounded-xl text-xs font-semibold hover:bg-red-50 flex items-center space-x-1.5 transition"
+              title="Permanently delete this project"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Project</span>
+            </button>
+          )}
 
           <button
-            onClick={() => setIsCreateTaskOpen(true)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 flex items-center space-x-1.5 shadow-sm transition"
+            onClick={() => {
+              if (!isMember) {
+                toast.error("You must be a member of this project to create tasks.");
+                return;
+              }
+              setIsCreateTaskOpen(true);
+            }}
+            disabled={!isMember}
+            className={`px-4 py-2 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition ${
+              !isMember
+                ? "bg-slate-300 cursor-not-allowed opacity-60"
+                : "bg-blue-600 hover:bg-blue-700"
+            }`}
+            title={!isMember ? "Only project members can create tasks" : ""}
           >
             <Plus className="w-4 h-4" />
             <span>Add Task</span>
@@ -169,6 +320,7 @@ export const ProjectDetailPage = () => {
           tasks={tasks}
           onTaskClick={handleTaskClick}
           onQuickAddTask={() => setIsCreateTaskOpen(true)}
+          onTaskStatusChange={handleTaskStatusChange}
         />
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -226,7 +378,9 @@ export const ProjectDetailPage = () => {
         isOpen={isTaskModalOpen}
         onClose={() => setIsTaskModalOpen(false)}
         task={selectedTask}
-        projectMembers={project.members}
+        project={project}
+        projectMembers={project?.members || []}
+        isProjectAdmin={isProjectAdmin}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeleted}
       />
