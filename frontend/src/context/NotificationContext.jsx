@@ -21,25 +21,40 @@ export const NotificationProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (silent = false) => {
     if (!isAuthenticated || !user?._id) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await notificationApi.getAll();
       const clearedIds = getClearedNotificationIds(user._id);
       setNotifications((data || []).filter((n) => !clearedIds.has(n._id)));
     } catch (err) {
       console.error("Failed to fetch notifications:", err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [isAuthenticated, user?._id]);
 
   useEffect(() => {
     if (isAuthenticated && user?._id) {
       fetchNotifications();
-      const interval = setInterval(fetchNotifications, 15000); // 15s polling
-      return () => clearInterval(interval);
+      const interval = setInterval(() => fetchNotifications(true), 2000); // 2.0s near-instant polling
+
+      const handleFocus = () => fetchNotifications(true);
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible") {
+          fetchNotifications(true);
+        }
+      };
+
+      window.addEventListener("focus", handleFocus);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+
+      return () => {
+        clearInterval(interval);
+        window.removeEventListener("focus", handleFocus);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      };
     } else {
       setNotifications([]);
     }
