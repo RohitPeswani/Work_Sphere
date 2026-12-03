@@ -63,11 +63,28 @@ export const getAllUsers = async (currentUser) => {
   }).sort({ createdAt: -1 });
 };
 
-export const getUserById = async (id) => {
+export const getUserById = async (id, currentUser) => {
   const user = await User.findById(id);
   if (!user) {
     throw new NotFoundError("User not found.");
   }
+
+  if (
+    currentUser &&
+    currentUser.role !== "SYSTEM_ADMIN" &&
+    currentUser._id.toString() !== id.toString()
+  ) {
+    const sharedProject = await Project.exists({
+      $and: [
+        { $or: [{ ownerId: currentUser._id }, { "members.userId": currentUser._id }] },
+        { $or: [{ ownerId: id }, { "members.userId": id }] }
+      ]
+    });
+    if (!sharedProject) {
+      throw new ForbiddenError("You can only view profiles of co-members in shared projects.");
+    }
+  }
+
   return user;
 };
 

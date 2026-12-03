@@ -68,11 +68,20 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
         </div>
 
         <div className="mt-auto pt-4 border-t border-slate-100">
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-            <p className="text-xs font-semibold text-slate-700">WorkSphere v1.0 MERN</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Full compliance with Trainee Project Spec.
-            </p>
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+              {user?.name ? user.name.charAt(0).toUpperCase() : "W"}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-800 truncate">{user?.name || "Workspace"}</p>
+              <p className="text-[11px] text-slate-500 truncate">
+                {user?.role === "SYSTEM_ADMIN"
+                  ? "System Administrator"
+                  : user?.role === "PROJECT_ADMIN"
+                  ? "Project Manager"
+                  : "Developer"}
+              </p>
+            </div>
           </div>
         </div>
       </aside>

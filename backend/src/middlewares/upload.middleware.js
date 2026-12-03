@@ -1,9 +1,10 @@
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import { config } from "../config/env.js";
 import { BadRequestError } from "../utils/AppError.js";
 
-const uploadDir = path.resolve(process.cwd(), "uploads");
+const uploadDir = path.resolve(process.cwd(), config.uploadPath);
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

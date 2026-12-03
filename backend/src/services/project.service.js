@@ -12,13 +12,32 @@ import * as invitationService from "./invitation.service.js";
 import { NotFoundError, BadRequestError, ForbiddenError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
+const normalizeDateDay = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) {
+    throw new BadRequestError("Invalid date format.");
+  }
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+
 export const createProject = async (projectData, userId, userRole) => {
   if (userRole !== "PROJECT_ADMIN" && userRole !== "SYSTEM_ADMIN") {
     throw new ForbiddenError("Only Project Administrators and System Administrators can create projects.");
   }
 
+  const { name, description, startDate, endDate } = projectData;
+  const effectiveStart = startDate || new Date();
+  const effectiveEnd = endDate || undefined;
+
+  if (effectiveEnd && normalizeDateDay(effectiveEnd) < normalizeDateDay(effectiveStart)) {
+    throw new BadRequestError("Project target end date cannot be earlier than start date.");
+  }
+
   const project = await Project.create({
-    ...projectData,
+    name,
+    description: description || "",
+    startDate: effectiveStart,
+    ...(effectiveEnd && { endDate: effectiveEnd }),
     ownerId: userId,
     members: [
       {
@@ -29,7 +48,10 @@ export const createProject = async (projectData, userId, userRole) => {
     ]
   });
 
-  return project.populate("ownerId", "name email");
+  return project.populate([
+    { path: "ownerId", select: "name email" },
+    { path: "members.userId", select: "name email" }
+  ]);
 };
 
 export const getProjectsForUser = async (userId, userRole) => {
@@ -60,22 +82,32 @@ export const getProjectById = async (projectId) => {
 };
 
 export const updateProject = async (projectId, updateData) => {
+  const existing = await Project.findById(projectId);
+  if (!existing) {
+    throw new NotFoundError("Project not found.");
+  }
+
   const allowed = ["name", "description", "status", "startDate", "endDate"];
   const updates = {};
   for (const key of allowed) {
-    if (updateData[key] !== undefined) updates[key] = updateData[key];
+    if (updateData[key] !== undefined) {
+      updates[key] = updateData[key] === "" && (key === "endDate" || key === "startDate") ? null : updateData[key];
+    }
+  }
+
+  const nextStart = updates.startDate !== undefined ? updates.startDate : existing.startDate;
+  const nextEnd = updates.endDate !== undefined ? updates.endDate : existing.endDate;
+  if (nextStart && nextEnd && normalizeDateDay(nextEnd) < normalizeDateDay(nextStart)) {
+    throw new BadRequestError("Project target end date cannot be earlier than start date.");
   }
 
   const project = await Project.findByIdAndUpdate(projectId, updates, {
     new: true,
     runValidators: true
   })
-    .populate("ownerId", "name email")
-    .populate("members.userId", "name email");
+    .populate("ownerId", "name email role")
+    .populate("members.userId", "name email role status");
 
-  if (!project) {
-    throw new NotFoundError("Project not found.");
-  }
   return project;
 };
 

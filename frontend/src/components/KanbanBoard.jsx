@@ -117,6 +117,7 @@ export const KanbanBoard = ({
               </div>
               {col.id === "TODO" && onQuickAddTask && (
                 <button
+                  type="button"
                   onClick={onQuickAddTask}
                   className="p-1 hover:bg-white rounded-lg text-slate-500 hover:text-blue-600 transition"
                   title="Add Task"

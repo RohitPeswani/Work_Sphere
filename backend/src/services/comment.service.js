@@ -1,10 +1,14 @@
 import { Comment } from "../models/Comment.js";
 import { Task } from "../models/Task.js";
 import { Project } from "../models/Project.js";
-import { NotFoundError, ForbiddenError } from "../utils/AppError.js";
+import { NotFoundError, ForbiddenError, BadRequestError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
 export const createComment = async (taskId, authorId, content, userRole) => {
+  if (!content || !content.trim()) {
+    throw new BadRequestError("Comment content cannot be empty.");
+  }
+
   const task = await Task.findById(taskId);
   if (!task) {
     throw new NotFoundError("Task not found.");
@@ -48,6 +52,10 @@ export const getCommentsByTask = async (taskId) => {
 };
 
 export const updateComment = async (commentId, authorId, content) => {
+  if (!content || !content.trim()) {
+    throw new BadRequestError("Comment content cannot be empty.");
+  }
+
   const comment = await Comment.findById(commentId);
   if (!comment) {
     throw new NotFoundError("Comment not found.");

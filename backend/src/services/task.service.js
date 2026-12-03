@@ -7,8 +7,20 @@ import { TaskHistory } from "../models/TaskHistory.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const normalizeDateDay = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) {
+    throw new BadRequestError("Invalid date format.");
+  }
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+
 export const createTask = async (taskData, reporterId) => {
-  const { projectId, assigneeId, dueDate, title, description, priority } = taskData;
+  const { projectId, title, description, priority } = taskData;
+  const assigneeId = taskData.assigneeId || null;
+  const dueDate = taskData.dueDate || null;
 
   const project = await Project.findById(projectId);
   if (!project) {
@@ -32,9 +44,7 @@ export const createTask = async (taskData, reporterId) => {
 
   // Business Rule: Due date cannot be before project start date
   if (dueDate && project.startDate) {
-    const due = new Date(dueDate);
-    const start = new Date(project.startDate);
-    if (due < start) {
+    if (normalizeDateDay(dueDate) < normalizeDateDay(project.startDate)) {
       throw new BadRequestError("Task due date cannot be earlier than project start date.");
     }
   }
@@ -45,9 +55,9 @@ export const createTask = async (taskData, reporterId) => {
     description: description || "",
     status: "TODO",
     priority: priority || "MEDIUM",
-    assigneeId: assigneeId || null,
+    assigneeId,
     reporterId,
-    dueDate: dueDate || null,
+    dueDate,
     version: 0
   });
 
@@ -92,23 +102,28 @@ export const getTasksByProject = async (projectId, queryParams = {}) => {
     filter.assigneeId = assigneeId;
   }
   if (search && search.trim() !== "") {
+    const safeSearch = escapeRegex(search.trim());
     filter.$or = [
-      { title: { $regex: search.trim(), $options: "i" } },
-      { description: { $regex: search.trim(), $options: "i" } }
+      { title: { $regex: safeSearch, $options: "i" } },
+      { description: { $regex: safeSearch, $options: "i" } }
     ];
   }
 
-  // Parse sort (e.g. 'dueDate:asc' or 'createdAt:desc')
+  // Parse sort (e.g. 'dueDate:asc' or 'createdAt:desc') against allowed fields
+  const allowedSortFields = new Set(["createdAt", "updatedAt", "dueDate", "priority", "title", "status"]);
   const sortObj = {};
   if (sort) {
     const [field, order] = sort.split(":");
-    sortObj[field] = order === "asc" ? 1 : -1;
+    const safeField = allowedSortFields.has(field) ? field : "createdAt";
+    sortObj[safeField] = order === "asc" ? 1 : -1;
   } else {
     sortObj.createdAt = -1;
   }
 
-  const pageNum = Math.max(1, parseInt(page, 10));
-  const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10)));
+  const parsedPage = parseInt(page, 10);
+  const parsedLimit = parseInt(limit, 10);
+  const pageNum = Math.max(1, Number.isNaN(parsedPage) ? 1 : parsedPage);
+  const limitNum = Math.max(1, Math.min(100, Number.isNaN(parsedLimit) ? 20 : parsedLimit));
   const skip = (pageNum - 1) * limitNum;
 
   const [total, tasks] = await Promise.all([
@@ -179,21 +194,36 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
 
   const canEditAllFields = isProjectAdmin || isReporter;
 
+  // Normalize optional empty strings to null
+  const normalizedUpdate = { ...updateData };
+  if (normalizedUpdate.assigneeId === "") {
+    normalizedUpdate.assigneeId = null;
+  }
+  if (normalizedUpdate.dueDate === "") {
+    normalizedUpdate.dueDate = null;
+  }
+
   // Developer Field Restriction: Only Task Reporter, Project Admin, or System Admin can update all fields
   if (!canEditAllFields) {
     const nonStatusFields = ["title", "description", "priority", "assigneeId", "dueDate"];
     const attemptedFields = nonStatusFields.filter((f) => {
-      if (updateData[f] === undefined) return false;
+      if (normalizedUpdate[f] === undefined) return false;
       const currentVal =
         f === "assigneeId"
           ? ((task.assigneeId?._id || task.assigneeId)?.toString() || "")
           : f === "dueDate"
           ? (task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "")
           : String(task[f] ?? "");
-      const newVal =
-        f === "dueDate" && updateData.dueDate
-          ? new Date(updateData.dueDate).toISOString().split("T")[0]
-          : String(updateData[f] ?? "");
+      let newVal = "";
+      if (f === "dueDate" && normalizedUpdate.dueDate) {
+        const parsedDue = new Date(normalizedUpdate.dueDate);
+        if (Number.isNaN(parsedDue.getTime())) {
+          throw new BadRequestError("Invalid due date format.");
+        }
+        newVal = parsedDue.toISOString().split("T")[0];
+      } else {
+        newVal = String(normalizedUpdate[f] ?? "");
+      }
       return newVal !== currentVal;
     });
 
@@ -204,33 +234,35 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     }
   }
 
-  // Business Rule: An archived task cannot be modified
-  if (task.status === "ARCHIVED" && updateData.status !== "ARCHIVED") {
-    // Only Project Admin / System Admin can unarchive
-    const isOwner = project.ownerId.toString() === userId.toString();
-    const isAdmin = project.members.some(
-      (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
-    ) || userRole === "SYSTEM_ADMIN" || isOwner;
-
-    if (!isAdmin) {
+  // Business Rule: An archived task cannot be modified unless a project admin is unarchiving it
+  if (task.status === "ARCHIVED") {
+    if (!normalizedUpdate.status || normalizedUpdate.status === "ARCHIVED") {
+      throw new BadRequestError("An archived task cannot be modified.");
+    }
+    if (!isProjectAdmin) {
       throw new ForbiddenError("Only project administrators can modify an archived task.");
     }
-  } else if (task.status === "ARCHIVED" && !updateData.status) {
-    throw new BadRequestError("An archived task cannot be modified.");
   }
 
   // Optimistic Concurrency Control (OCC)
-  if (updateData.version !== undefined && updateData.version !== task.version) {
+  if (
+    normalizedUpdate.version !== undefined &&
+    normalizedUpdate.version !== null &&
+    Number(normalizedUpdate.version) !== task.version
+  ) {
     throw new ConflictError(
       "Conflict detected: This task was modified by another user. Please refresh and retry."
     );
   }
 
   // Business Rule: Assignee must belong to project
-  if (updateData.assigneeId && updateData.assigneeId !== task.assigneeId?.toString()) {
+  if (
+    normalizedUpdate.assigneeId &&
+    normalizedUpdate.assigneeId.toString() !== task.assigneeId?.toString()
+  ) {
     const isMember = project.members.some(
-      (m) => m.userId.toString() === updateData.assigneeId.toString()
-    ) || project.ownerId.toString() === updateData.assigneeId.toString();
+      (m) => m.userId.toString() === normalizedUpdate.assigneeId.toString()
+    ) || project.ownerId.toString() === normalizedUpdate.assigneeId.toString();
 
     if (!isMember) {
       throw new BadRequestError("Task assignee must be a member of the project.");
@@ -238,10 +270,8 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
   }
 
   // Business Rule: Due date cannot be before project start date
-  if (updateData.dueDate && project.startDate) {
-    const due = new Date(updateData.dueDate);
-    const start = new Date(project.startDate);
-    if (due < start) {
+  if (normalizedUpdate.dueDate && project.startDate) {
+    if (normalizeDateDay(normalizedUpdate.dueDate) < normalizeDateDay(project.startDate)) {
       throw new BadRequestError("Task due date cannot be earlier than project start date.");
     }
   }
@@ -249,8 +279,8 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
   // Business Rule: Completed task cannot move back to active statuses (TODO, IN_PROGRESS, BLOCKED) without reopen action
   if (
     task.status === "DONE" &&
-    ["TODO", "IN_PROGRESS", "BLOCKED"].includes(updateData.status) &&
-    !updateData.isReopen
+    ["TODO", "IN_PROGRESS", "BLOCKED"].includes(normalizedUpdate.status) &&
+    !normalizedUpdate.isReopen
   ) {
     throw new BadRequestError(
       "A completed task cannot move back to an active status without a reopen action."
@@ -258,17 +288,10 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
   }
 
   // Tier-4: Only Task Reporter, Project Admin, or System Admin can reopen a completed task
-  if (updateData.isReopen) {
-    const isOwner = project.ownerId.toString() === userId.toString();
-    const isProjectAdmin =
-      project.members.some(
-        (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
-      ) ||
-      isOwner ||
-      userRole === "SYSTEM_ADMIN";
-    const isReporter =
-      task.reporterId && task.reporterId.toString() === userId.toString();
-
+  if (normalizedUpdate.isReopen) {
+    if (task.status !== "DONE") {
+      throw new BadRequestError("Only completed tasks can be reopened.");
+    }
     if (!isProjectAdmin && !isReporter) {
       throw new ForbiddenError(
         "Only the task reporter or a project administrator can reopen this task."
@@ -276,30 +299,26 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     }
   }
 
-  // Business Rule: Only project admin can archive or delete
-  if (updateData.status === "ARCHIVED" && task.status !== "ARCHIVED") {
-    const isOwner = project.ownerId.toString() === userId.toString();
-    const isAdmin = project.members.some(
-      (m) => m.userId.toString() === userId.toString() && m.role === "ADMIN"
-    ) || userRole === "SYSTEM_ADMIN" || isOwner;
-
-    if (!isAdmin) {
+  // Business Rule: Only project admin can archive
+  if (normalizedUpdate.status === "ARCHIVED" && task.status !== "ARCHIVED") {
+    if (!isProjectAdmin) {
       throw new ForbiddenError("Only project administrators can archive tasks.");
     }
   }
 
   const oldTask = task.toObject();
+  const previousAssigneeId = task.assigneeId ? task.assigneeId.toString() : null;
 
   // Apply updates
   if (!canEditAllFields) {
-    if (updateData.status !== undefined) {
-      task.status = updateData.status;
+    if (normalizedUpdate.status !== undefined) {
+      task.status = normalizedUpdate.status;
     }
   } else {
     const fields = ["title", "description", "status", "priority", "assigneeId", "dueDate"];
     for (const field of fields) {
-      if (updateData[field] !== undefined) {
-        task[field] = updateData[field];
+      if (normalizedUpdate[field] !== undefined) {
+        task[field] = normalizedUpdate[field];
       }
     }
   }
@@ -316,6 +335,22 @@ export const updateTask = async (taskId, updateData, userId, userRole) => {
     oldTask,
     changedBy: userId
   });
+
+  const newAssigneeId = updatedTask.assigneeId
+    ? (updatedTask.assigneeId._id || updatedTask.assigneeId).toString()
+    : null;
+  if (
+    newAssigneeId &&
+    newAssigneeId !== previousAssigneeId &&
+    newAssigneeId !== userId.toString()
+  ) {
+    domainEvents.emit("task.assigned", {
+      taskId: updatedTask._id,
+      taskTitle: updatedTask.title,
+      assigneeId: newAssigneeId,
+      assignedBy: userId
+    });
+  }
 
   return updatedTask;
 };

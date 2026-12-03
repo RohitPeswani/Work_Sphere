@@ -20,7 +20,7 @@ export const getUsers = async (req, res, next) => {
 
 export const getUser = async (req, res, next) => {
   try {
-    const user = await userService.getUserById(req.params.id);
+    const user = await userService.getUserById(req.params.id, req.user);
     res.status(200).json({ status: "success", data: user });
   } catch (error) {
     next(error);

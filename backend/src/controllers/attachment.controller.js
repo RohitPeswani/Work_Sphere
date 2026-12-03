@@ -35,9 +35,14 @@ export const downloadAttachment = async (req, res, next) => {
       throw new NotFoundError("File not found on storage disk.");
     }
 
-    res.setHeader("Content-Disposition", `attachment; filename="${attachment.originalFileName}"`);
-    res.setHeader("Content-Type", attachment.contentType);
+    const safeFileName = (attachment.originalFileName || "download").replace(/["\r\n]/g, "_");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeFileName}"; filename*=UTF-8''${encodeURIComponent(attachment.originalFileName || "download")}`
+    );
+    res.setHeader("Content-Type", attachment.contentType || "application/octet-stream");
     const fileStream = fs.createReadStream(attachment.storagePath);
+    fileStream.on("error", (err) => next(err));
     fileStream.pipe(res);
   } catch (error) {
     next(error);
