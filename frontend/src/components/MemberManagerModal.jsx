@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Modal } from "./Modal.jsx";
 import { AlertBanner } from "./AlertBanner.jsx";
+import { ConfirmModal } from "./ConfirmModal.jsx";
 import { projectApi } from "../api/project.api.js";
 import { userApi, roleRequestApi, invitationApi } from "../api/extra.api.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -10,8 +11,6 @@ import { UserPlus, Trash2, Shield, History, Clock, XCircle, Send, Mail } from "l
 const formatRole = (role) => (role === "ADMIN" ? "Project Admin" : "Developer");
 
 export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated }) => {
-  if (!project) return null;
-
   const { user: currentUser } = useAuth();
   const toast = useToast();
   const [activeTab, setActiveTab] = useState("members"); // "members" | "invitations" | "history"
@@ -26,16 +25,19 @@ export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [memberToRemove, setMemberToRemove] = useState(null);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && project?._id) {
       setError(null);
       setSuccess(null);
       loadAllUsers();
       loadRoleRequests();
       loadInvitations();
     }
-  }, [isOpen, project._id]);
+  }, [isOpen, project?._id]);
+
+  if (!project) return null;
 
   const loadAllUsers = async () => {
     try {
@@ -175,16 +177,17 @@ export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated 
     }
   };
 
-  const handleRemoveMember = async (userId) => {
-    if (!window.confirm("Remove this member from the project?")) return;
+  const handleRemoveMember = async () => {
+    if (!memberToRemove) return;
     setLoading(true);
     setError(null);
     setSuccess(null);
     try {
-      const updated = await projectApi.removeMember(project._id, userId);
-      const msg = "Member removed.";
+      const updated = await projectApi.removeMember(project._id, memberToRemove._id);
+      const msg = `${memberToRemove.name || "Member"} removed from project.`;
       setSuccess(msg);
       toast.success(msg);
+      setMemberToRemove(null);
       onProjectUpdated(updated);
       loadRoleRequests();
     } catch (err) {
@@ -220,6 +223,7 @@ export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated 
   };
 
   return (
+    <>
     <Modal isOpen={isOpen} onClose={onClose} title={`Manage Members — ${project.name}`} maxWidth="max-w-2xl">
       <div className="space-y-4">
         {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} />}
@@ -438,7 +442,7 @@ export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated 
 
                           <button
                             type="button"
-                            onClick={() => handleRemoveMember(u._id)}
+                            onClick={() => setMemberToRemove(u)}
                             className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
                             title="Remove Member"
                           >
@@ -576,5 +580,16 @@ export const MemberManagerModal = ({ isOpen, onClose, project, onProjectUpdated 
         )}
       </div>
     </Modal>
+
+      <ConfirmModal
+        isOpen={!!memberToRemove}
+        onClose={() => setMemberToRemove(null)}
+        onConfirm={handleRemoveMember}
+        loading={loading}
+        title="Remove Project Member"
+        message={`Are you sure you want to remove ${memberToRemove?.name || "this member"} from "${project.name}"?`}
+        confirmLabel="Remove Member"
+      />
+    </>
   );
 };

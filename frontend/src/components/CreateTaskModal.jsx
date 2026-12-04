@@ -1,12 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Modal } from "./Modal.jsx";
 import { AlertBanner } from "./AlertBanner.jsx";
 import { taskApi } from "../api/task.api.js";
 import { useToast } from "../context/ToastContext.jsx";
 
 export const CreateTaskModal = ({ isOpen, onClose, project, onTaskCreated }) => {
-  if (!project) return null;
-
   const toast = useToast();
   const [formData, setFormData] = useState({
     title: "",
@@ -18,8 +16,23 @@ export const CreateTaskModal = ({ isOpen, onClose, project, onTaskCreated }) => 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setError(null);
+    }
+  }, [isOpen]);
+
+  if (!project) return null;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.dueDate && project.startDate) {
+      const projectStartDay = project.startDate.split("T")[0];
+      if (formData.dueDate < projectStartDay) {
+        setError("Task due date cannot be earlier than the project start date.");
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {

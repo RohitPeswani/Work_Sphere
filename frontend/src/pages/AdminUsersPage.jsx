@@ -4,16 +4,9 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { AlertBanner } from "../components/AlertBanner.jsx";
 import { Modal } from "../components/Modal.jsx";
+import { ConfirmModal } from "../components/ConfirmModal.jsx";
 import {
   Users,
-  Shield,
-  UserCheck,
-  UserX,
-  CheckCircle,
-  Ban,
-  Plus,
-  Search,
-  Filter,
   RefreshCw,
   Mail,
   Key,
@@ -21,7 +14,9 @@ import {
   Send,
   Clock,
   History,
-  XCircle
+  XCircle,
+  Plus,
+  Search
 } from "lucide-react";
 
 const formatGlobalRole = (role) => {
@@ -54,6 +49,9 @@ export const AdminUsersPage = () => {
   // Create User Modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
+  const [createError, setCreateError] = useState(null);
+  const [statusToggleTarget, setStatusToggleTarget] = useState(null);
+  const [togglingStatus, setTogglingStatus] = useState(false);
   const [createFormData, setCreateFormData] = useState({
     name: "",
     email: "",
@@ -84,26 +82,25 @@ export const AdminUsersPage = () => {
     }
   };
 
-  const handleToggleStatus = async (user) => {
+  const handleToggleStatus = (user) => {
     if (user._id === currentUser?._id) {
       toast.warning("You cannot disable your own administrator account.");
       return;
     }
+    setStatusToggleTarget(user);
+  };
 
-    const nextStatus = user.status === "active" ? "disabled" : "active";
-    const confirmMsg =
-      nextStatus === "disabled"
-        ? `Are you sure you want to disable ${user.name}? They will be blocked from logging in.`
-        : `Re-activate ${user.name}?`;
-
-    if (!window.confirm(confirmMsg)) return;
-
+  const confirmToggleStatus = async () => {
+    if (!statusToggleTarget) return;
+    const nextStatus = statusToggleTarget.status === "active" ? "disabled" : "active";
+    setTogglingStatus(true);
     try {
-      const updated = await userApi.setStatus(user._id, nextStatus);
+      const updated = await userApi.setStatus(statusToggleTarget._id, nextStatus);
       setUsers((prev) => prev.map((u) => (u._id === updated._id ? updated : u)));
       const msg = `User status changed to ${nextStatus}.`;
       setSuccess(msg);
       toast.success(msg);
+      setStatusToggleTarget(null);
       if (nextStatus === "disabled") {
         const reqData = await roleRequestApi.getGlobal();
         setGlobalRequests(Array.isArray(reqData) ? reqData : []);
@@ -112,6 +109,8 @@ export const AdminUsersPage = () => {
       const msg = err.response?.data?.message || err.message;
       setError(msg);
       toast.error(msg);
+    } finally {
+      setTogglingStatus(false);
     }
   };
 
@@ -156,11 +155,16 @@ export const AdminUsersPage = () => {
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
+    if (createFormData.password.length < 6) {
+      setCreateError("Password must be at least 6 characters long.");
+      return;
+    }
     setCreateLoading(true);
+    setCreateError(null);
     try {
       const newUser = await userApi.create(createFormData);
       setUsers((prev) => [newUser, ...prev]);
-      toast.success(`User "${newUser.name}" created with role ${newUser.role}!`);
+      toast.success(`User "${newUser.name}" created with role ${formatGlobalRole(newUser.role)}!`);
       setIsCreateModalOpen(false);
       setCreateFormData({
         name: "",
@@ -170,6 +174,7 @@ export const AdminUsersPage = () => {
       });
     } catch (err) {
       const msg = err.response?.data?.message || err.message;
+      setCreateError(msg);
       toast.error(msg);
     } finally {
       setCreateLoading(false);
@@ -202,12 +207,13 @@ export const AdminUsersPage = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Role-Based Access Control (RBAC), user provisioning, and soft-delete account status toggling
+            Manage user accounts, role assignment proposals, and account activation status
           </p>
         </div>
 
         <div className="flex items-center space-x-2.5">
           <button
+            type="button"
             onClick={loadUsers}
             disabled={loading}
             className="p-2 border border-slate-300 text-slate-600 rounded-xl hover:bg-slate-50 transition"
@@ -217,7 +223,11 @@ export const AdminUsersPage = () => {
           </button>
 
           <button
-            onClick={() => setIsCreateModalOpen(true)}
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setIsCreateModalOpen(true);
+            }}
             className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 flex items-center space-x-1.5 shadow-sm transition"
           >
             <Plus className="w-4 h-4" />
@@ -743,10 +753,13 @@ export const AdminUsersPage = () => {
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title="Add New User Account (Admin Provisioning)"
+        title="Add New User Account"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleCreateUser} className="space-y-4">
+          {createError && (
+            <AlertBanner type="error" message={createError} onClose={() => setCreateError(null)} />
+          )}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
             <div className="relative">
@@ -826,6 +839,21 @@ export const AdminUsersPage = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={!!statusToggleTarget}
+        onClose={() => setStatusToggleTarget(null)}
+        onConfirm={confirmToggleStatus}
+        loading={togglingStatus}
+        confirmVariant={statusToggleTarget?.status === "active" ? "danger" : "primary"}
+        title={statusToggleTarget?.status === "active" ? "Disable User Account" : "Activate User Account"}
+        message={
+          statusToggleTarget?.status === "active"
+            ? `Are you sure you want to disable ${statusToggleTarget?.name}? They will be blocked from signing in and pending invitations/role proposals will be cancelled.`
+            : `Re-activate ${statusToggleTarget?.name}'s account so they can sign in again?`
+        }
+        confirmLabel={statusToggleTarget?.status === "active" ? "Disable User" : "Activate User"}
+      />
     </div>
   );
 };

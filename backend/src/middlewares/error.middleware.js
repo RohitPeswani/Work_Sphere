@@ -1,9 +1,20 @@
+import multer from "multer";
 import { logger } from "../utils/logger.js";
 
 export const errorHandler = (err, req, res, next) => {
   let statusCode = err.statusCode || 500;
   let message = err.message || "Internal Server Error";
   let errors = err.errors || null;
+
+  // Multer file upload error
+  if (err instanceof multer.MulterError) {
+    statusCode = 400;
+    if (err.code === "LIMIT_FILE_SIZE") {
+      message = "File is too large. Maximum allowed size is 10MB.";
+    } else {
+      message = err.message || "File upload error.";
+    }
+  }
 
   // Mongoose validation error
   if (err.name === "ValidationError") {

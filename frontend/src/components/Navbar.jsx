@@ -1,14 +1,13 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useNotifications } from "../context/NotificationContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
+import { ProfileModal } from "./ProfileModal.jsx";
 import {
   Bell,
-  CheckCircle,
   FolderKanban,
   LogOut,
-  User as UserIcon,
   CheckCheck,
   Check,
   X,
@@ -22,8 +21,28 @@ export const Navbar = ({ onMenuToggle }) => {
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, respondToRoleRequest, respondToInvitation } = useNotifications();
   const toast = useToast();
   const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [processingReqId, setProcessingReqId] = useState(null);
+  const notifContainerRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!showNotifMenu) return;
+    const handleClickOutside = (e) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setShowNotifMenu(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setShowNotifMenu(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showNotifMenu]);
 
   const formatRoleLabel = (role) => {
     switch (role) {
@@ -108,31 +127,30 @@ export const Navbar = ({ onMenuToggle }) => {
             <Menu className="w-5 h-5" />
           </button>
 
-          <Link to="/" className="flex items-center space-x-2 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm font-bold text-base sm:text-lg shrink-0">
+          <Link to="/" className="flex items-center space-x-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm font-bold text-base sm:text-lg shrink-0">
               WS
             </div>
-            <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-800 truncate">
+            <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 truncate">
               WorkSphere
             </span>
           </Link>
-          <span className="hidden md:inline-block text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-500 rounded border border-slate-200 shrink-0">
-            MERN v1.0
-          </span>
         </div>
 
-        <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
+        <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
           {/* Notifications Dropdown */}
-          <div className="relative">
+          <div className="relative" ref={notifContainerRef}>
             <button
-              onClick={() => setShowNotifMenu(!showNotifMenu)}
+              type="button"
+              onClick={() => setShowNotifMenu((prev) => !prev)}
               className="relative p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition"
               title="Notifications"
+              aria-label="Notifications"
             >
               <Bell className="w-5 h-5" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center">
-                  {unreadCount}
+                <span className="absolute top-0.5 right-0.5 min-w-[1.1rem] h-[1.1rem] px-1 bg-red-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               )}
             </button>
@@ -343,25 +361,38 @@ export const Navbar = ({ onMenuToggle }) => {
           </div>
 
           {/* User profile info */}
-          <div className="flex items-center space-x-2 sm:space-x-3 border-l pl-2 sm:pl-4 border-slate-200">
-            <div className="text-right hidden sm:block">
-              <div className="text-sm font-semibold text-slate-800 flex items-center space-x-1 justify-end">
-                <span>{user?.name}</span>
-                {getRoleBadge(user?.role)}
+          <div className="flex items-center space-x-1.5 sm:space-x-3 border-l pl-2 sm:pl-3 border-slate-200">
+            <button
+              type="button"
+              onClick={() => setShowProfileModal(true)}
+              className="flex items-center space-x-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-100 transition text-left"
+              title="Account Settings & Pending Invitations"
+            >
+              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs shrink-0">
+                {user?.name ? user.name.charAt(0).toUpperCase() : "U"}
               </div>
-              <p className="text-xs text-slate-400">{user?.email}</p>
-            </div>
+              <div className="text-right hidden sm:block">
+                <div className="text-sm font-semibold text-slate-800 flex items-center space-x-1.5 justify-end">
+                  <span>{user?.name}</span>
+                  {getRoleBadge(user?.role)}
+                </div>
+                <p className="text-[11px] text-slate-400">{user?.email}</p>
+              </div>
+            </button>
 
             <button
+              type="button"
               onClick={handleLogout}
               className="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
               title="Logout"
+              aria-label="Logout"
             >
               <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
       </div>
+      <ProfileModal isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} />
     </header>
   );
 };

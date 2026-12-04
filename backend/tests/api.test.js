@@ -384,7 +384,7 @@ describe("WorkSphere Backend API Test Suite", () => {
         .set("Authorization", `Bearer ${devToken}`);
 
       expect(res.status).toBe(403);
-      expect(res.body.message).toContain("Only project administrators can delete tasks");
+      expect(res.body.message).toContain("Only the task reporter or a project administrator can delete this task");
     });
 
     it("should reject developer member from modifying non-status task fields with 403 Forbidden", async () => {

@@ -1,4 +1,5 @@
 import { Notification } from "../models/Notification.js";
+import { NotFoundError } from "../utils/AppError.js";
 import { domainEvents } from "../utils/eventEmitter.js";
 
 export const createNotification = async ({ userId, type, message, metadata = {} }) => {
@@ -17,11 +18,15 @@ export const getUserNotifications = async (userId) => {
 };
 
 export const markAsRead = async (notificationId, userId) => {
-  return Notification.findOneAndUpdate(
+  const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, userId },
     { isRead: true },
     { new: true }
   );
+  if (!notification) {
+    throw new NotFoundError("Notification not found.");
+  }
+  return notification;
 };
 
 export const markAllAsRead = async (userId) => {
